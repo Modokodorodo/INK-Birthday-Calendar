@@ -1,0 +1,13 @@
+{% macro entry_row(e, h) -%}
+<div class="row entry t-{{ e.type }}{{ ' ongoing' if e.ongoing }}" style="height: {{ h }}">
+  <span class="icw c-{{ e.color }}">{{ e.icon }}</span>
+  {% if e.time %}<span class="time">{{ e.time }}</span>{% endif %}
+  <span class="title">{{ e.title }}</span>
+  {% if e.span %}<span class="span">{{ e.span }}</span>{% endif %}
+  {% if e.detail %}<span class="detail">{{ e.detail }}</span>{% endif %}
+</div>
+{%- endmacro %}
+
+{% macro more_row(text, h) -%}
+<div class="row more" style="height: {{ h }}"><span class="icw"></span><span class="title">{{ text }}</span></div>
+{%- endmacro %}

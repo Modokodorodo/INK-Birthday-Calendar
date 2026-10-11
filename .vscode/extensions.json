@@ -1,0 +1,9 @@
+{
+  "recommendations": [
+    "ms-python.python",
+    "ms-python.debugpy",
+    "bradlc.vscode-tailwindcss",
+    "samuelcolvin.jinjahtml",
+    "platformio.platformio-ide"
+  ]
+}

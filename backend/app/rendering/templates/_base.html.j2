@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="{{ lang }}">
+<head>
+<meta charset="utf-8">
+<title>{{ title }}</title>
+<style>
+@font-face { font-family: "Fraunces"; src: url("{{ font_base }}Fraunces.ttf") format("truetype"); font-weight: 100 900; font-style: normal; }
+@font-face { font-family: "Fraunces"; src: url("{{ font_base }}Fraunces-Italic.ttf") format("truetype"); font-weight: 100 900; font-style: italic; }
+@font-face { font-family: "Inter"; src: url("{{ font_base }}Inter.ttf") format("truetype"); font-weight: 100 900; font-style: normal; }
+@font-face { font-family: "Space Grotesk"; src: url("{{ font_base }}SpaceGrotesk.ttf") format("truetype"); font-weight: 300 700; font-style: normal; }
+
+/* Only pure palette colours are used so that panel quantization is lossless. */
+:root {
+  --black: #000;
+  --white: #fff;
+  --red: {{ '#ff0000' if color else '#000' }};
+  --blue: {{ '#0000ff' if color else '#000' }};
+  --green: {{ '#00ff00' if color else '#000' }};
+  --yellow: {{ '#ffff00' if color else '#fff' }};
+  --accent: {{ '#ff0000' if color else '#000' }};
+  --f: {{ d.font_px }}px;
+  --ih: {{ d.item_h }}px;
+  --tih: {{ d.today_item_h }}px;
+  --tpad: {{ d.today_pad }}px;
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body {
+  width: {{ width }}px; height: {{ height }}px; overflow: hidden;
+  background: #fff; color: #000;
+}
+body {
+  position: relative;
+  font-family: "Inter", sans-serif;
+  font-feature-settings: "tnum" 1, "kern" 1;
+  text-rendering: geometricPrecision;
+  -webkit-font-smoothing: antialiased;
+}
+.abs { position: absolute; }
+.c-red { color: var(--red); } .c-blue { color: var(--blue); }
+.c-green { color: var(--green); } .c-black { color: var(--black); }
+.ic { width: .7em; height: .7em; display: block; }
+.icw { flex: none; display: flex; align-items: center; justify-content: center; width: 1.1em; margin-right: .45em; }
+.row { display: flex; align-items: center; white-space: nowrap; overflow: hidden; min-width: 0; }
+.title { overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; }
+.time { flex: none; margin-right: .5em; font-variant-numeric: tabular-nums; }
+.span { flex: none; margin-left: .6em; font-size: .78em; }
+.detail { flex: none; margin-left: auto; padding-left: .7em; font-size: .78em; }
+.group { display: flex; overflow: hidden; }
+.rows { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+{% block style %}{% endblock %}
+</style>
+</head>
+<body class="v-{{ variant }} {{ orientation }}{{ ' color' if color else ' mono' }}">
+{% block body %}{% endblock %}
+</body>
+</html>

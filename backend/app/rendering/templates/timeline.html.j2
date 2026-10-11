@@ -1,0 +1,85 @@
+{% extends "_base.html.j2" %}
+{% from "_macros.html.j2" import entry_row, more_row %}
+{% set f = frame %}
+{% set axis_w = 30 %}
+
+{% block style %}
+.head-date { font: 700 36px/1 "Space Grotesk"; letter-spacing: -.02em; }
+.portrait .head-date { font-size: 34px; line-height: 1.08; }
+.head-date .wd { text-transform: capitalize; }
+.head-meta { font: 600 12px/1 "Inter"; letter-spacing: .22em; text-transform: uppercase; }
+.head-rule { height: 3px; background: #000; }
+.foot { font: 500 13px/1 "Inter"; letter-spacing: .03em; display: flex; justify-content: space-between; }
+.foot .acc { color: var(--accent); }
+
+.body { overflow: hidden; }
+.axis-line { position: absolute; top: 0; bottom: 0; width: 2px; background: #000; }
+.group { position: relative; }
+.group .date {
+  flex: none; width: {{ f.date_w }}px; height: var(--ih); display: flex; align-items: center; justify-content: flex-end;
+  font: 500 calc(var(--f) * .9) "Space Grotesk"; white-space: nowrap; letter-spacing: .01em;
+}
+.group .date b { font-weight: 700; margin: 0 .25em; }
+.group .date .rel { font-weight: 700; }
+.group .axis { flex: none; width: {{ axis_w }}px; position: relative; }
+.node { position: absolute; left: 50%; border-radius: 50%; transform: translate(-50%, -50%); }
+.past .node { width: 8px; height: 8px; background: #000; }
+.future .node { width: 13px; height: 13px; background: #fff; border: 2.5px solid #000; }
+.today .node { width: 18px; height: 18px; background: #fff; border: 4px solid var(--accent); }
+.rows { padding-left: 6px; }
+.entry, .more { font-size: var(--f); font-weight: 500; }
+.past .entry { font-weight: 400; font-size: calc(var(--f) * .88); }
+.past .date { font-weight: 400; font-size: calc(var(--f) * .84); }
+
+.today { padding: var(--tpad) 0; }
+.today .band { position: absolute; top: 0; bottom: 0; left: {{ f.date_w + axis_w / 2 }}px; right: 0; background: var(--accent); border-radius: 0 6px 6px 0; }
+.today .date, .today .rows, .today .axis { position: relative; z-index: 1; }
+.today .date { height: var(--tih); font-size: calc(var(--f) * .95); color: var(--accent); }
+.today .rows, .today .rows .icw { color: #fff !important; }
+.today .entry { font-family: "Space Grotesk"; font-weight: 700; font-size: calc(var(--f) * 1.22); letter-spacing: -.01em; }
+.today .entry .detail { font-family: "Inter"; font-weight: 600; font-size: .7em; padding-right: 14px; }
+.today .empty { font: 500 calc(var(--f) * 1.05) "Space Grotesk"; }
+.more { font-style: italic; font-size: calc(var(--f) * .8); }
+.none { font: 500 16px "Space Grotesk"; padding-left: {{ f.date_w + axis_w + 6 }}px; }
+{% endblock %}
+
+{% block body %}
+<header class="abs" style="left: {{ f.pad }}px; top: {{ f.pad }}px; width: {{ width - 2 * f.pad }}px; height: {{ f.header_h }}px">
+  {% if orientation == 'landscape' %}
+    <div class="head-date"><span class="wd">{{ today.weekday }}</span> {{ today.day }} {{ today.month }}</div>
+    <div class="head-meta" style="margin-top: 14px">{{ title }} · {{ today.week }} · {{ today.year }}</div>
+  {% else %}
+    <div class="head-meta">{{ title }} · {{ today.week }}</div>
+    <div class="head-date" style="margin-top: 16px"><span class="wd">{{ today.weekday }}</span><br>{{ today.day }} {{ today.month }} {{ today.year }}</div>
+  {% endif %}
+</header>
+<div class="abs head-rule" style="left: {{ f.pad }}px; top: {{ f.pad + f.header_h }}px; width: {{ width - 2 * f.pad }}px"></div>
+
+<main class="abs body" style="left: {{ f.body_x }}px; top: {{ f.body_y }}px; width: {{ f.body_w }}px; height: {{ f.body_h }}px">
+  <div class="axis-line" style="left: {{ f.date_w + axis_w / 2 - 1 }}px"></div>
+  {% for g in groups %}
+  {% set h = 'var(--tih)' if g.relation == 'today' else 'var(--ih)' %}
+  {% set row_h = d.today_item_h if g.relation == 'today' else d.item_h %}
+  <section class="group {{ g.relation }}" style="height: {{ g.height }}px; margin-top: {{ g.margin }}px">
+    {% if g.relation == 'today' %}<div class="band"></div>{% endif %}
+    <div class="date">
+      {% if g.relative %}<span class="rel">{{ g.relative }}</span>
+      {% else %}{{ g.weekday }}<b>{{ g.day }}</b>{{ g.month }}{% endif %}
+    </div>
+    <div class="axis"><span class="node" style="top: {{ row_h / 2 + (d.today_pad if g.relation == 'today' else 0) }}px"></span></div>
+    <div class="rows">
+      {% for e in g.entries %}{{ entry_row(e, h) }}{% endfor %}
+      {% if g.more %}{{ more_row(g.more, h) }}{% endif %}
+      {% if g.relation == 'today' and not g.entries %}
+        <div class="row empty" style="height: var(--tih)">{{ strings.nothing_today }}</div>
+      {% endif %}
+    </div>
+  </section>
+  {% endfor %}
+  {% if not has_upcoming %}<p class="none" style="margin-top: 18px">{{ strings.nothing_upcoming }}</p>{% endif %}
+</main>
+
+<footer class="abs foot" style="left: {{ f.pad }}px; bottom: {{ f.pad - 4 }}px; width: {{ width - 2 * f.pad }}px">
+  <span></span>{% if footer %}<span class="acc">{{ footer }}</span>{% endif %}
+</footer>
+{% endblock %}

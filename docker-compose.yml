@@ -1,0 +1,25 @@
+services:
+  ink-calendar:
+    build: .
+    image: ink-calendar:latest
+    container_name: ink-calendar
+    restart: unless-stopped
+    # Runs as your user so ./data stays owned by you (id -u / id -g).
+    user: "${INK_UID:-1000}:${INK_GID:-1000}"
+    ports:
+      # Bind to a specific LAN address (e.g. "192.168.1.10:8000:8000") to avoid
+      # exposing the app on every interface. Never forward this port to the internet.
+      - "${INK_PORT:-8000}:8000"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      TZ: ${TZ:-Europe/Brussels}
+    volumes:
+      # Database, secret key, snapshots and render cache. Back this folder up.
+      - ./data:/data
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "3"

@@ -1,0 +1,32 @@
+@font-face { font-family: "Fraunces"; src: url("/fonts/Fraunces.ttf") format("truetype"); font-weight: 100 900; font-style: normal; font-display: swap; }
+@font-face { font-family: "Fraunces"; src: url("/fonts/Fraunces-Italic.ttf") format("truetype"); font-weight: 100 900; font-style: italic; font-display: swap; }
+@font-face { font-family: "Inter"; src: url("/fonts/Inter.ttf") format("truetype"); font-weight: 100 900; font-style: normal; font-display: swap; }
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html { -webkit-tap-highlight-color: transparent; }
+  body { @apply bg-paper text-ink font-sans antialiased; font-feature-settings: "cv11", "ss01"; }
+  h1, h2, h3 { @apply font-serif; font-variation-settings: "opsz" 72; }
+  :focus-visible { @apply outline-none ring-2 ring-accent/60 ring-offset-2 ring-offset-paper; }
+}
+
+@layer components {
+  .card { @apply bg-paper-card rounded-2xl border border-ink-line shadow-card; }
+  .eyebrow { @apply text-[11px] font-semibold uppercase tracking-[0.16em] text-ink-faint; }
+  .input {
+    @apply w-full rounded-xl border border-ink-line bg-white px-3.5 py-2.5 text-[15px] text-ink
+      placeholder:text-ink-faint transition focus:border-ink focus:outline-none focus:ring-2 focus:ring-ink/10;
+  }
+  .btn { @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-[15px] font-medium transition active:scale-[.98] disabled:opacity-50 disabled:pointer-events-none; }
+  .btn-primary { @apply btn bg-ink text-paper hover:bg-black; }
+  .btn-secondary { @apply btn border border-ink-line bg-white text-ink hover:border-ink/40; }
+  .btn-ghost { @apply btn text-ink-soft hover:bg-ink/5 hover:text-ink; }
+  .btn-danger { @apply btn bg-accent text-white hover:bg-accent-deep; }
+  .tabular { font-variant-numeric: tabular-nums; }
+}
+
+.pixelated { image-rendering: pixelated; image-rendering: crisp-edges; }
+.safe-bottom { padding-bottom: env(safe-area-inset-bottom); }

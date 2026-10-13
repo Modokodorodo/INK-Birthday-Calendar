@@ -1,8 +1,9 @@
 # INK Calendar firmware (ESP32-S3)
 
-Architecture skeleton for the e-ink client. It implements the complete wake cycle
-against the server API; only the panel driver is a placeholder (`NullDisplay`)
-until the hardware is chosen. See `../HARDWARE.md` and `../API.md`.
+E-ink client implementing the complete wake cycle against the server API.
+The verified target is the Seeed XIAO ePaper Display Board EE04 with the 7.3"
+Spectra 6 panel (`-e xiao-ee04-spectra6`). Other boards build with
+`-e esp32-s3` and the placeholder `NullDisplay`. See `../HARDWARE.md` and `../API.md`.
 
 ```
 src/
@@ -20,7 +21,7 @@ src/
 ```bash
 pip install platformio
 cd firmware
-pio run -t upload && pio device monitor
+pio run -e xiao-ee04-spectra6 -t upload && pio device monitor
 ```
 
 ## Provisioning (no credentials in source)
@@ -34,6 +35,7 @@ set server http://192.168.1.10:8000
 set id 1
 set token ink_xxxxxxxx      # shown once when the device is added under Display → Apparaten
 show
+test                        # optional: draw six colour bands, no network needed
 run
 ```
 

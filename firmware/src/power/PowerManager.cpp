@@ -18,14 +18,28 @@ uint32_t PowerManager::retrySleepSeconds() const {
   return min(s, cfg::RETRY_MAX_SLEEP_S);
 }
 
-// Battery sensing depends on the board (divider ratio, ADC pin). It is
-// implemented in the hardware integration phase; -DINK_BATTERY_ADC_PIN and
-// -DINK_BATTERY_DIVIDER enable it.
+// Battery sensing is board-specific and enabled with build flags:
+//   INK_BATTERY_ADC_PIN  ADC input
+//   INK_BATTERY_EN_PIN   optional pin that switches the divider on (active high)
+//   INK_BATTERY_SCALE    volts = raw / 4096 * scale (12-bit ADC)
 float PowerManager::batteryVoltage() {
 #ifdef INK_BATTERY_ADC_PIN
-  uint32_t mv = 0;
-  for (int i = 0; i < 8; i++) mv += analogReadMilliVolts(INK_BATTERY_ADC_PIN);
-  return (mv / 8.0f) * INK_BATTERY_DIVIDER / 1000.0f;
+  static float cached = -2;
+  if (cached > -2) return cached;
+#ifdef INK_BATTERY_EN_PIN
+  pinMode(INK_BATTERY_EN_PIN, OUTPUT);
+  digitalWrite(INK_BATTERY_EN_PIN, HIGH);
+  delay(10);
+#endif
+  analogReadResolution(12);
+  uint32_t raw = 0;
+  for (int i = 0; i < 10; i++) raw += analogRead(INK_BATTERY_ADC_PIN);
+#ifdef INK_BATTERY_EN_PIN
+  digitalWrite(INK_BATTERY_EN_PIN, LOW);  // no divider current during sleep
+#endif
+  const float v = (raw / 10.0f) / 4096.0f * INK_BATTERY_SCALE;
+  cached = v < 2.5f ? -1 : v;  // < 2.5 V: no battery connected (USB only)
+  return cached;
 #else
   return -1;
 #endif

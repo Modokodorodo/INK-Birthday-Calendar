@@ -20,11 +20,43 @@ static ConfigStore store;
 static NetworkManager network;
 static PowerManager power;
 
-// Serial provisioning console: `set <key> <value>`, `show`, `clear`, `run`.
+// Draws six vertical colour bands (or black/white stripes on a mono panel)
+// without any network: a quick check of the panel, wiring and driver.
+static void drawTestPattern() {
+  DisplayDriver& display = createDisplayDriver();
+  const bool color = strcmp(display.colorMode(), "spectra6") == 0;
+  const size_t length = color ? (size_t)display.width() * display.height() / 2
+                              : (size_t)display.width() * display.height() / 8;
+  uint8_t* frame = (uint8_t*)ps_malloc(length);
+  if (!frame) frame = (uint8_t*)malloc(length);
+  if (!frame) {
+    Serial.println("out of memory");
+    return;
+  }
+  const size_t row = color ? display.width() / 2 : display.width() / 8;
+  for (size_t y = 0; y < display.height(); y++) {
+    for (size_t x = 0; x < row; x++) {
+      const size_t band = x * 6 / row;  // 6 bands across the width
+      if (color) {
+        static const uint8_t codes[6] = {0x0, 0x1, 0x2, 0x3, 0x5, 0x6};  // K W Y R B G
+        frame[y * row + x] = (codes[band] << 4) | codes[band];
+      } else {
+        frame[y * row + x] = band % 2 ? 0xFF : 0x00;
+      }
+    }
+  }
+  Serial.printf("[test] drawing on %s...\n", display.name());
+  const bool ok = display.begin() && display.show(frame, length);
+  display.sleep();
+  free(frame);
+  Serial.println(ok ? "[test] done" : "[test] FAILED (busy timeout: check the 50-pin jumper and ribbon cable)");
+}
+
+// Serial provisioning console: `set <key> <value>`, `show`, `clear`, `test`, `run`.
 // Entered when the configuration is incomplete or when a key is pressed
 // within 2 seconds after reset.
 static void provisioningConsole() {
-  Serial.println("\nINK Calendar setup. Commands: set ssid|pass|server|id|token <value>, show, clear, run");
+  Serial.println("\nINK Calendar setup. Commands: set ssid|pass|server|id|token <value>, show, clear, test, run");
   String line;
   while (true) {
     if (!Serial.available()) {
@@ -49,6 +81,8 @@ static void provisioningConsole() {
     } else if (line == "clear") {
       store.clear();
       Serial.println("cleared");
+    } else if (line == "test") {
+      drawTestPattern();
     } else if (line == "run") {
       return;
     }
@@ -73,6 +107,8 @@ static void provisioningConsole() {
 void setup() {
   Serial.begin(115200);
   delay(200);
+  Serial.printf("[ink] firmware %s, wake cause %d (0 = reset/power-on)\n", INK_FIRMWARE_VERSION,
+                (int)esp_sleep_get_wakeup_cause());
 
   DeviceConfig config = store.load();
   const bool coldBoot = esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_UNDEFINED;

@@ -1,9 +1,34 @@
 # Hardware
 
-> **Status:** hardware is not finalized. The server side is complete and tested
-> with simulated panels. The firmware (`firmware/`) implements the full network
-> and power cycle with a placeholder display driver. No pinouts or vendor
-> drivers are assumed.
+> **Status:** the reference hardware is the **Seeed Studio XIAO ePaper Display
+> Board EE04** with the **7.3" E Ink Spectra 6** panel. It is verified end to end:
+> Wi-Fi, manifest, download, colour refresh and status report. Other panels use
+> the generic `esp32-s3` firmware environment with a placeholder driver.
+
+## Verified setup: Seeed EE04 + 7.3" Spectra 6
+
+| Item | Value |
+|---|---|
+| Board | XIAO ePaper Display Board EE04 (XIAO ESP32-S3 Plus, 16 MB flash, 8 MB PSRAM) |
+| Panel | 7.3" Spectra 6, 800×480, ED2208 controller, 50-pin FPC |
+| Jumper | **50 pin** |
+| Server profile | `SEEED_EE04_7_3_SPECTRA6` |
+| Firmware | `pio run -e xiao-ee04-spectra6 -t upload` (driver: `firmware/src/display/Ee04Spectra6Display.cpp`) |
+| Pins (from Seeed_GFX) | SCLK 7, MOSI 9, CS 44, DC 10, BUSY 4 (low = busy), RST 38, panel power 43 |
+| Battery | ADC GPIO1, divider enabled by GPIO6, V = raw/4096 × 7.16 |
+| Measured | Wi-Fi connect ~1.5 s, panel power-on 0.2 s, colour refresh 33–37 s |
+
+Bring-up notes:
+- **An external 2.4 GHz antenna (U.FL/IPEX) is required.** The XIAO ESP32-S3 has
+  no on-board antenna; without it the Wi-Fi scan sees no networks.
+- **FPC extension cables can mirror the 50 pins.** If BUSY stays low forever
+  ("busy timeout during power on"), connect the panel directly to test. Then use
+  an extension with the correct contact orientation (same-side vs opposite-side).
+- The board has only a RESET button available. To flash, press RESET and send a
+  key within 2 s to open the setup console. The board then stays awake and
+  `pio run -t upload` resets it into the bootloader over native USB.
+- The setup console's `test` command draws six colour bands
+  (black, white, yellow, red, blue, green) without any network.
 
 ## Target setup
 
@@ -17,10 +42,10 @@
 | Profile | Resolution | Colours | Payload | Size | Verified |
 |---|---|---|---|---|---|
 | `TRMNL_OG` | 800×480 | black/white | 1 bpp, MSB first, bit set = white | 48,000 B | no |
+| `SEEED_EE04_7_3_SPECTRA6` | 800×480 | black, white, red, yellow, blue, green | 4 bpp, codes 0/1/2/3/5/6 | 192,000 B | **yes** |
 | `WAVESHARE_7_3_SPECTRA6` | 800×480 | black, white, red, yellow, blue, green | 4 bpp, Waveshare codes 0/1/2/3/5/6 | 192,000 B | no |
 
-"Verified" means tested on a physical panel; both are pending. Things to
-confirm during integration:
+"Verified" means tested on a physical panel. For other panels, confirm during integration:
 
 - **Bit polarity and byte order** for the mono controller (invert in the driver
   if the panel expects bit set = black).

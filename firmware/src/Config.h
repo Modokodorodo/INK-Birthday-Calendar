@@ -4,7 +4,7 @@
 // Timeouts and retry policy. Credentials are NEVER compiled in: they live in
 // NVS and are provisioned over USB serial (see firmware/README.md).
 namespace cfg {
-constexpr uint32_t WIFI_CONNECT_TIMEOUT_MS = 12000;
+constexpr uint32_t WIFI_CONNECT_TIMEOUT_MS = 15000;
 constexpr uint32_t HTTP_TIMEOUT_MS = 10000;
 constexpr uint8_t MAX_ATTEMPTS = 3;                 // per wake-up
 constexpr uint32_t RETRY_BASE_SLEEP_S = 5 * 60;     // 5 min, doubled per failure

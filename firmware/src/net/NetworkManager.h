@@ -7,4 +7,7 @@ class NetworkManager {
   bool connect(const String& ssid, const String& password, uint32_t timeoutMs);
   int8_t rssi() const;
   void shutdown();
+
+ private:
+  void diagnose(const String& ssid);
 };

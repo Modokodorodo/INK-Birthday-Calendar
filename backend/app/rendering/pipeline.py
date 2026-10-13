@@ -30,23 +30,29 @@ class RenderResult:
         img = adapter_for(self.document.color_mode).preview(self.quantized, look)
         return _png(img)
 
-    def device_image(self) -> Image.Image:
-        """Quantized image in the panel's native (landscape) orientation."""
-        if self.document.is_portrait:
-            return self.quantized.rotate(-90, expand=True)
-        return self.quantized
+    def device_image(self, flip: bool = False) -> Image.Image:
+        """Quantized image in the panel's native (landscape) orientation.
 
-    def device_png(self) -> bytes:
+        Portrait layouts are rotated a quarter turn; `flip` adds 180° for a
+        panel mounted the other way round.
+        """
+        angle = (-90 if self.document.is_portrait else 0) + (180 if flip else 0)
+        return self.quantized.rotate(angle, expand=True) if angle else self.quantized
+
+    def device_png(self, flip: bool = False) -> bytes:
         adapter = adapter_for(self.document.color_mode)
-        return _png(adapter.to_png_image(self.device_image()))
+        return _png(adapter.to_png_image(self.device_image(flip)))
 
-    def device_raw(self) -> bytes:
-        return adapter_for(self.document.color_mode).encode(self.device_image())
+    def device_raw(self, flip: bool = False) -> bytes:
+        return adapter_for(self.document.color_mode).encode(self.device_image(flip))
+
+    def device_version(self, flip: bool = False) -> str:
+        """Content hash of the device payload (stable across identical renders)."""
+        return hashlib.sha256(self.device_raw(flip)).hexdigest()[:16]
 
     @property
     def version(self) -> str:
-        """Content hash of the device payload (stable across identical renders)."""
-        return hashlib.sha256(self.device_raw()).hexdigest()[:16]
+        return self.device_version(False)
 
 
 def _png(img: Image.Image) -> bytes:

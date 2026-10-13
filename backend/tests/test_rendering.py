@@ -101,3 +101,15 @@ def test_png_render(orientation, size):
     black = sum(1 for p in preview.convert("L").getdata() if p < 128)
     assert 0.02 < black / (size[0] * size[1]) < 0.5
     assert len(res.version) == 16
+
+
+def test_device_image_rotation_and_flip():
+    res = _render(RenderOptions(date=dt.date(2026, 10, 11), orientation="portrait"))
+    upright = res.quantized
+    normal, flipped = res.device_image(False), res.device_image(True)
+    assert normal.size == flipped.size == (800, 480)
+    # Flipping is exactly a 180° turn of the normal device image.
+    assert flipped.tobytes() == normal.rotate(180).tobytes()
+    assert normal.tobytes() == upright.rotate(-90, expand=True).tobytes()
+    assert res.device_version(True) != res.device_version(False)
+    assert len(res.device_raw(True)) == 48000

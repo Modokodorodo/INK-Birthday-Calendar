@@ -84,6 +84,7 @@ export interface Settings {
   max_future_days: number;
   display_theme: Variant;
   display_orientation: Orientation;
+  display_flip: boolean;
   display_profile: string;
   color_mode: "auto" | "mono";
   font_scale: number;
@@ -134,7 +135,6 @@ export interface Device {
   width: number;
   height: number;
   color_mode: string;
-  orientation: Orientation;
   refresh_requested: boolean;
   last_image_version: string | null;
   last_seen: string | null;

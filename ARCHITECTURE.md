@@ -82,8 +82,22 @@ Inputs: the timeline, the body height budget of the chosen variant/orientation,
 and that variant's densities (`spacious → comfortable → compact → tight`), each
 with a body font size and fixed row heights.
 
+**Names are never cut off to save space.** Before planning, every title is
+measured with the real fonts (`rendering/measure.py`: Pillow/FreeType with the
+same variable-font weight and optical size as Chromium, within ~2%; a 3% margin
+is kept). A title that does not fit next to its icon, time and age gets a
+**second line**, and the planner counts the taller row. Only text that does
+not fit on two lines is ellipsized; a single over-long word breaks rather than
+disappearing. Portrait layouts put the date in a small header above each day
+instead of a column, so titles get the full width. In landscape, the date
+column is exactly as wide as its widest label. `tests/test_layout_fit.py`
+renders every design × orientation × text size in Chromium and fails on any
+clipped title or overflowing list.
+
 1. Densities whose font is below the **minimum readable size** (setting,
-   default 15 px × font scale) are never used. If none qualify, the largest is used.
+   default 15 px) × the **text size** setting are never used. 130 % therefore
+   means "never smaller than 130 % of the minimum": larger text, fewer items.
+   If no density qualifies, the largest is used.
 2. Use the **most spacious** density at which the past window, today and the
    configured future window (default 31 days) all fit.
    - With *adaptive window* on, remaining space is filled with further upcoming
@@ -99,8 +113,9 @@ with a body font size and fixed row heights.
 4. Entries inside the configured window that didn't fit are counted and shown
    in the footer ("+7 meer tot 10 nov").
 
-Variant C shows today in a separate panel, which grows in portrait at the
-expense of the list when today is busy. The applied steps are returned to the
+Variant C shows today in a separate panel. Its text steps down in size, never
+below the minimum, until all of today's entries fit. In portrait the panel
+also grows at the expense of the list when today is busy. The applied steps are returned to the
 simulator ("Automatische indeling: periode ingekort tot wat past").
 
 ## Rendering pipeline (`backend/app/rendering`)

@@ -1,5 +1,6 @@
-{% macro entry_row(e, h) -%}
-<div class="row entry t-{{ e.type }}{{ ' ongoing' if e.ongoing }}" style="height: {{ h }}">
+{# One calendar entry. Height and line height come from the planner. #}
+{% macro entry_row(e) -%}
+<div class="row entry t-{{ e.type }}{{ ' ongoing' if e.ongoing }}{{ ' wrap' if e.wrap }}" style="height: {{ e.h }}px{% if e.wrap %}; --lh: {{ e.lh }}px{% endif %}">
   <span class="icw c-{{ e.color }}">{{ e.icon }}</span>
   {% if e.time %}<span class="time">{{ e.time }}</span>{% endif %}
   <span class="title">{{ e.title }}</span>
@@ -9,5 +10,5 @@
 {%- endmacro %}
 
 {% macro more_row(text, h) -%}
-<div class="row more" style="height: {{ h }}"><span class="icw"></span><span class="title">{{ text }}</span></div>
+<div class="row more" style="height: {{ h }}px"><span class="icw"></span><span class="title">{{ text }}</span></div>
 {%- endmacro %}

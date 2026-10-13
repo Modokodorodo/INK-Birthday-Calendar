@@ -90,6 +90,8 @@ class ApplicationSettings(Base):
     max_future_days: Mapped[int] = mapped_column(Integer, default=90, nullable=False)
     display_theme: Mapped[str] = mapped_column(String(20), default="minimal", nullable=False)
     display_orientation: Mapped[str] = mapped_column(String(10), default="landscape", nullable=False)
+    # Rotate the device image by 180° (panel mounted the other way round).
+    display_flip: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     display_profile: Mapped[str] = mapped_column(String(40), default="TRMNL_OG", nullable=False)
     color_mode: Mapped[str] = mapped_column(String(10), default="auto", nullable=False)
     font_scale: Mapped[float] = mapped_column(Float, default=1.0, nullable=False)
@@ -111,7 +113,6 @@ class Device(Base):
     width: Mapped[int] = mapped_column(Integer, nullable=False)
     height: Mapped[int] = mapped_column(Integer, nullable=False)
     color_mode: Mapped[str] = mapped_column(String(10), nullable=False)
-    orientation: Mapped[str] = mapped_column(String(10), default="landscape", nullable=False)
     token_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     refresh_requested: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     last_image_version: Mapped[Optional[str]] = mapped_column(String(64))

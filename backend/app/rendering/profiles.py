@@ -43,6 +43,16 @@ PROFILES: dict[str, DisplayProfile] = {
             description="800×480, 1-bit monochroom (zwart/wit).",
         ),
         DisplayProfile(
+            key="SEEED_EE04_7_3_SPECTRA6",
+            label="Seeed XIAO EE04 · 7,3″ Spectra 6",
+            width=800,
+            height=480,
+            color_mode="spectra6",
+            adapter="spectra6",
+            description="Seeed XIAO ePaper Display Board EE04 met 7,3″ Spectra 6 (800×480, zes kleuren).",
+            verified=True,
+        ),
+        DisplayProfile(
             key="WAVESHARE_7_3_SPECTRA6",
             label="Waveshare 7,3″ Spectra 6",
             width=800,

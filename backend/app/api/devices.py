@@ -57,7 +57,7 @@ def list_devices(db: Session = Depends(get_db)):
 @admin.post("", response_model=DeviceCreated, status_code=status.HTTP_201_CREATED)
 def create_device(body: DeviceIn, db: Session = Depends(get_db)):
     token = new_device_token()
-    dev = Device(name=body.name.strip(), orientation=body.orientation, token_hash=hash_token(token))
+    dev = Device(name=body.name.strip(), token_hash=hash_token(token))
     _apply_profile(dev, body.display_model)
     db.add(dev)
     db.commit()
@@ -71,8 +71,6 @@ def update_device(device_id: int, body: DeviceUpdate, db: Session = Depends(get_
         dev.name = body.name.strip()
     if body.display_model is not None:
         _apply_profile(dev, body.display_model)
-    if body.orientation is not None:
-        dev.orientation = body.orientation
     db.commit()
     return dev
 
@@ -108,12 +106,9 @@ def request_refresh(device_id: int, db: Session = Depends(get_db)):
 async def _render_for(request: Request, dev: Device, db: Session):
     settings = get_settings(db)
     persons, events = load_records(db)
-    opts = render_options(
-        settings,
-        today_local(settings),
-        profile=dev.display_model,
-        orientation=dev.orientation,
-    )
+    # Appearance (design, orientation, colours, period) comes from the
+    # household settings; the device only contributes its panel hardware.
+    opts = render_options(settings, today_local(settings), profile=dev.display_model)
     try:
         return await request.app.state.pipeline.render(persons, events, opts)
     except RasterizerUnavailable as exc:
@@ -124,7 +119,8 @@ async def _render_for(request: Request, dev: Device, db: Session):
 async def manifest(request: Request, dev: Device = Depends(require_device), db: Session = Depends(get_db)):
     settings = get_settings(db)
     result = await _render_for(request, dev, db)
-    version = result.version
+    flip = settings.display_flip
+    version = result.device_version(flip)
     wake = next_refresh(settings)
     profile = get_profile(dev.display_model)
     color_mode = result.document.color_mode
@@ -143,7 +139,7 @@ async def manifest(request: Request, dev: Device = Depends(require_device), db: 
             "raw_url": f"{base}?format=raw",
             "png_url": f"{base}?format=png",
             "raw_format": "1bpp" if color_mode == "mono" else "4bpp-spectra6",
-            "raw_size": len(result.device_raw()),
+            "raw_size": len(result.device_raw(flip)),
         },
         "next_refresh": wake.isoformat(),
         "sleep_seconds": sleep_seconds_until(wake),
@@ -159,15 +155,17 @@ async def image(
     db: Session = Depends(get_db),
 ):
     result = await _render_for(request, dev, db)
-    etag = f'"{result.version}"'
+    flip = get_settings(db).display_flip
+    version = result.device_version(flip)
+    etag = f'"{version}"'
     if request.headers.get("if-none-match") == etag:
         return Response(status_code=status.HTTP_304_NOT_MODIFIED, headers={"ETag": etag})
-    body = result.device_raw() if format == "raw" else result.device_png()
+    body = result.device_raw(flip) if format == "raw" else result.device_png(flip)
     media = "application/octet-stream" if format == "raw" else "image/png"
     return Response(
         body,
         media_type=media,
-        headers={"ETag": etag, "X-Image-Version": result.version, "Content-Length": str(len(body))},
+        headers={"ETag": etag, "X-Image-Version": version, "Content-Length": str(len(body))},
     )
 
 

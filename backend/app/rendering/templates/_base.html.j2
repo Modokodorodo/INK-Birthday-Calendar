@@ -45,8 +45,20 @@ body {
 .time { flex: none; margin-right: .5em; font-variant-numeric: tabular-nums; }
 .span { flex: none; margin-left: .6em; font-size: .78em; }
 .detail { flex: none; margin-left: auto; padding-left: .7em; font-size: .78em; }
-.group { display: flex; overflow: hidden; }
+.group { overflow: hidden; }
+.group.col { display: flex; }
 .rows { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.dhead { display: flex; align-items: center; white-space: nowrap; overflow: hidden; }
+/* Two-line rows: the title wraps (max 2 lines); icon, time, span and detail
+   line up with the first line. */
+.row.wrap { align-items: flex-start; }
+.row.wrap > .icw, .row.wrap > .time, .row.wrap > .span, .row.wrap > .detail {
+  height: var(--lh); display: flex; align-items: center;
+}
+.row.wrap > .title {
+  white-space: normal; line-height: var(--lh); overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+}
 {% block style %}{% endblock %}
 </style>
 </head>

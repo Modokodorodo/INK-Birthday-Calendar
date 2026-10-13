@@ -89,6 +89,7 @@ PUT /api/settings      (full object)
 Fields: `timezone`, `language` (`nl`/`en`, display only), `display_title`,
 `past_days` (0–14), `future_days` (1–120), `adaptive_window`, `max_future_days`,
 `display_theme` (`minimal`/`timeline`/`typographic`), `display_orientation`,
+`display_flip` (rotate the device image 180°),
 `display_profile`, `color_mode` (`auto`/`mono`), `font_scale` (0.8–1.3),
 `min_font_px`, `show_ages`, `leap_day_rule` (`feb28`/`mar1`), `holiday_region`
 (`none`/`BE`/`NL`), `daily_refresh_time` (`HH:MM`), `refresh_interval_minutes`
@@ -111,11 +112,15 @@ Preview parameters (all optional; defaults come from settings): `date`,
 
 ## Devices (admin)
 
+A device only describes its panel hardware (`display_model`). Its appearance
+(design, orientation, 180° flip, colour mode, typography, period) comes from
+the settings, so every change on the Display page applies to all devices.
+
 ```http
 GET    /api/devices
-POST   /api/devices                {"name": "Badkamerdeur", "display_model": "TRMNL_OG", "orientation": "landscape"}
+POST   /api/devices                {"name": "Badkamerdeur", "display_model": "SEEED_EE04_7_3_SPECTRA6"}
                                    → device + "token" (shown once)
-PUT    /api/devices/{id}           {"name"?, "display_model"?, "orientation"?}
+PUT    /api/devices/{id}           {"name"?, "display_model"?}
 DELETE /api/devices/{id}
 POST   /api/devices/{id}/token     → new token; the old one stops working
 POST   /api/devices/{id}/refresh   → force a redraw at the next wake-up

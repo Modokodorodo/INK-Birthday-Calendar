@@ -213,6 +213,7 @@ class SettingsBase(BaseModel):
     max_future_days: int = Field(default=90, ge=1, le=366)
     display_theme: Literal["minimal", "timeline", "typographic"] = "minimal"
     display_orientation: Literal["landscape", "portrait"] = "landscape"
+    display_flip: bool = False
     display_profile: str = "TRMNL_OG"
     color_mode: Literal["auto", "mono"] = "auto"
     font_scale: float = Field(default=1.0, ge=0.8, le=1.3)
@@ -280,13 +281,11 @@ class SettingsOut(SettingsBase, ORM):
 class DeviceIn(BaseModel):
     name: str = Field(min_length=1, max_length=80)
     display_model: str = "TRMNL_OG"
-    orientation: Literal["landscape", "portrait"] = "landscape"
 
 
 class DeviceUpdate(BaseModel):
     name: Optional[str] = Field(default=None, min_length=1, max_length=80)
     display_model: Optional[str] = None
-    orientation: Optional[Literal["landscape", "portrait"]] = None
 
 
 class DeviceOut(ORM):
@@ -296,7 +295,6 @@ class DeviceOut(ORM):
     width: int
     height: int
     color_mode: str
-    orientation: str
     refresh_requested: bool
     last_image_version: Optional[str]
     last_seen: Optional[dt.datetime]

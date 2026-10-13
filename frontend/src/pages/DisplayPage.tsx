@@ -2,12 +2,12 @@ import { useEffect, useMemo, useState } from "react";
 import DevicesPanel from "../components/DevicesPanel";
 import { useToast } from "../components/feedback";
 import { IconChevronLeft, IconChevronRight, IconCompare, IconDownload } from "../components/icons";
-import { Loading, PageHeader, Segmented, Spinner } from "../components/ui";
+import { Loading, PageHeader, Segmented, Spinner, Toggle } from "../components/ui";
 import { qs } from "../lib/api";
 import { longDate, parseDate, toISO } from "../lib/format";
 import { useApi, useDebounced } from "../lib/hooks";
 import { useSettings } from "../lib/settings";
-import type { Orientation, Plan, Preset, Variant } from "../lib/types";
+import type { Orientation, Plan, Preset, Settings, Variant } from "../lib/types";
 
 type Zoom = "fit" | "1" | "2";
 type Look = "paper" | "exact";
@@ -32,9 +32,23 @@ interface SimState {
   orientation: Orientation;
   profile: string;
   color_mode: "auto" | "mono";
+  flip: boolean;
   font_scale: number;
   past_days: number;
   future_days: number;
+}
+
+function fromSettings(s: Settings): Omit<SimState, "date"> {
+  return {
+    variant: s.display_theme,
+    orientation: s.display_orientation,
+    profile: s.display_profile,
+    color_mode: s.color_mode,
+    flip: s.display_flip,
+    font_scale: s.font_scale,
+    past_days: s.past_days,
+    future_days: s.future_days,
+  };
 }
 
 function DeviceFrame({
@@ -101,22 +115,18 @@ export default function DisplayPage() {
 
   useEffect(() => {
     if (settings && !sim) {
-      setSim({
-        date: toISO(new Date()),
-        variant: settings.display_theme,
-        orientation: settings.display_orientation,
-        profile: settings.display_profile,
-        color_mode: settings.color_mode,
-        font_scale: settings.font_scale,
-        past_days: settings.past_days,
-        future_days: settings.future_days,
-      });
+      setSim({ date: toISO(new Date()), ...fromSettings(settings) });
     }
   }, [settings, sim]);
 
   // Debounce so dragging a slider does not render dozens of images.
   const debounced = useDebounced(sim, 250);
-  const params = useMemo(() => (debounced ? { ...debounced } : null), [debounced]);
+  // `flip` only rotates the image sent to the device; the preview stays upright.
+  const params = useMemo(() => {
+    if (!debounced) return null;
+    const { flip: _flip, ...rest } = debounced;
+    return rest;
+  }, [debounced]);
   const src = params ? `/api/preview${qs({ ...params, look })}` : null;
   const plan = useApi<Plan>(params ? `/api/preview/plan${qs(params)}` : null);
 
@@ -145,6 +155,7 @@ export default function DisplayPage() {
     sim.orientation !== settings.display_orientation ||
     sim.profile !== settings.display_profile ||
     sim.color_mode !== settings.color_mode ||
+    sim.flip !== settings.display_flip ||
     sim.font_scale !== settings.font_scale ||
     sim.past_days !== settings.past_days ||
     sim.future_days !== settings.future_days;
@@ -157,12 +168,13 @@ export default function DisplayPage() {
         display_orientation: sim.orientation,
         display_profile: sim.profile,
         color_mode: sim.color_mode,
+        display_flip: sim.flip,
         font_scale: sim.font_scale,
         past_days: sim.past_days,
         future_days: Math.max(sim.future_days, 1),
         max_future_days: Math.max(settings.max_future_days, sim.future_days),
       });
-      toast("Bewaard: het scherm gebruikt deze instellingen");
+      toast(`Toegepast. Het scherm toont dit vanaf de volgende verversing (${settings.daily_refresh_time}) of na RESET.`);
     } catch (e) {
       toast((e as Error).message, "error");
     } finally {
@@ -360,6 +372,12 @@ export default function DisplayPage() {
                   { value: "exact", label: "Exacte pixels" },
                 ]}
               />
+              <Toggle
+                checked={sim.flip}
+                onChange={(v) => set("flip", v)}
+                label="180° draaien"
+                description="Als het scherm ondersteboven hangt. Het voorbeeld hierboven blijft rechtop."
+              />
             </div>
           </div>
 
@@ -380,6 +398,9 @@ export default function DisplayPage() {
                 onChange={(e) => set("font_scale", Number(e.target.value))}
                 className="w-full accent-ink"
               />
+              <p className="text-[12px] text-ink-faint">
+                Groter = beter leesbaar, maar minder dagen tegelijk. Lange namen lopen door op een tweede regel.
+              </p>
             </div>
             <div className="grid grid-cols-2 gap-3">
               <label className="space-y-1.5 text-sm font-medium">
@@ -405,15 +426,37 @@ export default function DisplayPage() {
                 />
               </label>
             </div>
-            <button className="btn-primary w-full" disabled={!dirty || saving} onClick={saveDefaults}>
-              {saving && <Spinner />} {dirty ? "Als standaard bewaren" : "Dit is de huidige instelling"}
-            </button>
           </div>
+          <p className="px-1 text-[13px] text-ink-faint">
+            Ontwerp, oriëntatie, kleur, tekstgrootte en periode gelden voor het scherm aan de deur. Het scherm
+            ververst dagelijks om {settings.daily_refresh_time}; druk op RESET op het scherm om meteen te verversen.
+          </p>
         </aside>
       </div>
 
       <div className="mt-8">
         <DevicesPanel />
+      </div>
+
+      <div
+        className={`fixed inset-x-0 bottom-[4.6rem] z-20 px-4 transition md:bottom-6 ${
+          dirty ? "translate-y-0 opacity-100" : "pointer-events-none translate-y-4 opacity-0"
+        }`}
+      >
+        <div className="mx-auto flex max-w-xl items-center justify-between gap-4 rounded-2xl bg-ink px-5 py-3 text-paper shadow-lift">
+          <span className="text-[15px]">Niet toegepast op het scherm</span>
+          <div className="flex gap-2">
+            <button
+              className="btn px-3 py-1.5 text-sm text-paper/80 hover:text-paper"
+              onClick={() => setSim((cur) => (cur ? { ...cur, ...fromSettings(settings) } : cur))}
+            >
+              Herstellen
+            </button>
+            <button className="btn bg-paper px-4 py-1.5 text-sm text-ink hover:bg-white" onClick={saveDefaults} disabled={saving}>
+              {saving && <Spinner />} Toepassen op het scherm
+            </button>
+          </div>
+        </div>
       </div>
     </>
   );

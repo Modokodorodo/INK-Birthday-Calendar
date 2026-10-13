@@ -182,7 +182,7 @@ def test_settings_validation(client, patch, message):
 
 def test_display_options_and_presets(client):
     opts = client.get("/api/display/options").json()
-    assert {p["key"] for p in opts["profiles"]} == {"TRMNL_OG", "WAVESHARE_7_3_SPECTRA6"}
+    assert {p["key"] for p in opts["profiles"]} == {"TRMNL_OG", "SEEED_EE04_7_3_SPECTRA6", "WAVESHARE_7_3_SPECTRA6"}
     assert [v["key"] for v in opts["variants"]] == ["minimal", "timeline", "typographic"]
     presets = {p["key"]: p["date"] for p in client.get("/api/display/presets").json()}
     assert presets["leapday"].endswith("-02-29")
@@ -215,6 +215,26 @@ def test_device_flow(client, anon):
     assert anon.post(f"/api/device/{dev_id}/status", headers=auth, json={}).status_code == 401
     assert anon.post(f"/api/device/{dev_id}/status", headers={"Authorization": f"Bearer {rotated['token']}"}, json={}).status_code == 200
     assert client.delete(f"/api/devices/{dev_id}").status_code == 204
+
+
+def test_device_follows_display_settings(client, anon):
+    """Orientation and flip are set on the Display page and apply to every device."""
+    created = client.post("/api/devices", json={"name": "Deur", "display_model": "SEEED_EE04_7_3_SPECTRA6"}).json()
+    assert "orientation" not in created
+    auth = {"Authorization": f"Bearer {created['token']}"}
+    s = client.get("/api/settings").json()
+    try:
+        versions = []
+        for orientation, flip in [("landscape", False), ("portrait", False), ("portrait", True)]:
+            assert client.put("/api/settings", json={**s, "display_orientation": orientation, "display_flip": flip}).status_code == 200
+            m = anon.get(f"/api/device/{created['id']}/manifest", headers=auth).json()
+            assert (m["width"], m["height"], m["color_mode"]) == (800, 480, "spectra6")
+            assert m["image"]["raw_size"] == 192000
+            versions.append(m["image_version"])
+        assert len(set(versions)) == 3  # every change triggers a redraw
+    finally:
+        client.put("/api/settings", json=s)
+        client.delete(f"/api/devices/{created['id']}")
 
 
 def test_device_status_validation(client, anon):

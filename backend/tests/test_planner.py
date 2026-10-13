@@ -20,7 +20,7 @@ def plan_for(persons, events=(), variant="minimal", orientation="landscape", pas
     occ = collect_occurrences(persons, list(events), TODAY - dt.timedelta(days=past), TODAY + dt.timedelta(days=horizon), OPTS)
     groups = build_timeline(occ, TODAY, past, horizon)
     today_count = len(next(g for g in groups if g.offset == 0).entries)
-    frame = v.frame(orientation, today_count)
+    frame = v.frame(orientation)
     return plan_layout(
         groups,
         budget=frame["body_h"],

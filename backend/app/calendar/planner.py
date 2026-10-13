@@ -5,6 +5,11 @@ body height and the row metrics of the active layout variant. Because every row
 in the HTML templates has a fixed height taken from the same `Density` metrics,
 the plan is exact and can be unit-tested without a browser.
 
+Rows are one or two lines high: a `LinesFn` (supplied by the renderer, which
+measures text with the real fonts) says per entry and density whether a long
+title needs a second line. Day groups may have a date header above their rows
+(portrait layouts) or a date column beside them (landscape layouts).
+
 Strategy (also documented in ARCHITECTURE.md):
 
 1. Try densities from most spacious to most compact (skipping densities whose
@@ -28,6 +33,7 @@ from __future__ import annotations
 
 import datetime as dt
 from dataclasses import dataclass, field
+from typing import Callable
 
 from .timeline import DayGroup, TimelineEntry
 
@@ -43,6 +49,10 @@ class Density:
     group_gap: int  # vertical space between day groups
     section_gap: int  # extra space between past / today / upcoming sections
     today_pad: int = 0  # vertical padding above and below the today block
+    header_h: int = 0  # date header above a past/upcoming group (0 = date column)
+    today_header_h: int = 0  # header above today's rows
+    wrap_h: int = 0  # extra height of a two-line past/upcoming row (0 = never wrap)
+    today_wrap_h: int = 0  # extra height of a two-line row in today's block
 
     def scaled(self, factor: float) -> "Density":
         if factor == 1:
@@ -58,6 +68,10 @@ class Density:
             group_gap=r(self.group_gap),
             section_gap=r(self.section_gap),
             today_pad=r(self.today_pad),
+            header_h=r(self.header_h),
+            today_header_h=r(self.today_header_h),
+            wrap_h=r(self.wrap_h),
+            today_wrap_h=r(self.today_wrap_h),
         )
 
 
@@ -99,10 +113,31 @@ class LayoutPlan:
         return [g for g in self.groups if g.relation == "future"]
 
 
-def group_height(pg: PlannedGroup, d: Density) -> int:
-    if pg.relation == "today":
-        return max(d.today_min_h, pg.rows * d.today_item_h) + 2 * d.today_pad
-    return max(d.group_min_h, pg.rows * d.item_h)
+# (entry, relation, density) -> 1 or 2 lines
+LinesFn = Callable[[TimelineEntry, str, Density], int]
+
+
+def _one_line(_entry: TimelineEntry, _relation: str, _d: Density) -> int:
+    return 1
+
+
+def entry_height(entry: TimelineEntry, relation: str, d: Density, lines_fn: LinesFn = _one_line) -> int:
+    if relation == "today":
+        base, extra = d.today_item_h, d.today_wrap_h
+    else:
+        base, extra = d.item_h, d.wrap_h
+    return base + (extra if extra and lines_fn(entry, relation, d) > 1 else 0)
+
+
+def group_height(pg: PlannedGroup, d: Density, lines_fn: LinesFn = _one_line) -> int:
+    today = pg.relation == "today"
+    row_h = d.today_item_h if today else d.item_h
+    body = sum(entry_height(e, pg.relation, d, lines_fn) for e in pg.entries)
+    if pg.hidden or not pg.entries:
+        body += row_h  # "+N meer" row, or the "nothing planned" row
+    if today:
+        return d.today_header_h + max(d.today_min_h, body) + 2 * d.today_pad
+    return d.header_h + max(d.group_min_h, body)
 
 
 def group_margins(groups: list[PlannedGroup], d: Density) -> list[int]:
@@ -117,25 +152,25 @@ def group_margins(groups: list[PlannedGroup], d: Density) -> list[int]:
     return margins
 
 
-def total_height(groups: list[PlannedGroup], d: Density) -> int:
-    return sum(group_height(g, d) for g in groups) + sum(group_margins(groups, d))
+def total_height(groups: list[PlannedGroup], d: Density, lines_fn: LinesFn = _one_line) -> int:
+    return sum(group_height(g, d, lines_fn) for g in groups) + sum(group_margins(groups, d))
 
 
 def _full(g: DayGroup) -> PlannedGroup:
     return PlannedGroup(group=g, entries=list(g.entries))
 
 
-def _fill(fixed: list[PlannedGroup], candidates: list[DayGroup], d: Density, budget: int):
+def _fill(fixed: list[PlannedGroup], candidates: list[DayGroup], d: Density, budget: int, lines_fn: LinesFn):
     """Append candidate groups in order while they fit; last one may be partial."""
     out = list(fixed)
     for g in candidates:
         whole = _full(g)
-        if total_height(out + [whole], d) <= budget:
+        if total_height(out + [whole], d, lines_fn) <= budget:
             out.append(whole)
             continue
         for k in range(len(g.entries) - 1, 0, -1):
             part = PlannedGroup(group=g, entries=g.entries[:k], hidden=len(g.entries) - k)
-            if total_height(out + [part], d) <= budget:
+            if total_height(out + [part], d, lines_fn) <= budget:
                 out.append(part)
                 break
         break
@@ -152,7 +187,20 @@ def plan_layout(
     adaptive: bool = True,
     min_font_px: float = 0,
     min_upcoming_groups: int = 2,
+    lines_fn: LinesFn = _one_line,
 ) -> LayoutPlan:
+    # Measuring text is comparatively expensive: cache per entry and density.
+    cache: dict[tuple[int, str, str], int] = {}
+
+    def lines(entry: TimelineEntry, relation: str, d: Density) -> int:
+        key = (id(entry), relation, d.name)
+        if key not in cache:
+            cache[key] = lines_fn(entry, relation, d)
+        return cache[key]
+
+    def height(planned: list[PlannedGroup], d: Density) -> int:
+        return total_height(planned, d, lines)
+
     usable = [d for d in densities if d.font_px >= min_font_px]
     if not usable:  # never shrink below the minimum: use the largest available
         usable = [max(densities, key=lambda d: d.font_px)]
@@ -174,7 +222,7 @@ def plan_layout(
             density=d,
             groups=planned,
             budget=budget,
-            used=total_height(planned, d),
+            used=height(planned, d),
             hidden_count=max(0, in_window - shown_future),
             window_end=last,
             steps=steps,
@@ -183,10 +231,10 @@ def plan_layout(
     # Step 1: everything in the configured window fits at some density.
     for d in usable:
         planned = [_full(g) for g in past] + [_full(today_group)] + [_full(g) for g in base_future]
-        if total_height(planned, d) <= budget:
+        if height(planned, d) <= budget:
             steps = [f"density:{d.name}"]
             if adaptive and extra_future:
-                extended = _fill(planned, extra_future, d, budget)
+                extended = _fill(planned, extra_future, d, budget, lines)
                 # Only whole extra days: a partial day beyond the window is noise.
                 if extended and extended[-1].hidden:
                     extended = extended[:-1]
@@ -202,25 +250,23 @@ def plan_layout(
 
     # Step 3: drop past days (oldest first) until today + a few upcoming fit.
     kept_past = list(past)
-    while kept_past and total_height(
-        [_full(g) for g in kept_past] + [today_pg] + needed_future, d
-    ) > budget:
+    while kept_past and height([_full(g) for g in kept_past] + [today_pg] + needed_future, d) > budget:
         kept_past.pop(0)
     if len(kept_past) < len(past):
         steps.append("drop-past")
     fixed = [_full(g) for g in kept_past] + [today_pg]
 
     # Step 4: today alone too tall -> truncate with an explicit "+N meer" row.
-    if total_height(fixed, d) > budget:
+    if height(fixed, d) > budget:
         steps.append("truncate-today")
         entries = today_group.entries
         k = len(entries)
         while k > 1:
             k -= 1
             trial = PlannedGroup(group=today_group, entries=entries[:k], hidden=len(entries) - k)
-            if total_height([trial], d) <= budget:
+            if height([trial], d) <= budget:
                 break
         return finish(d, [PlannedGroup(today_group, entries[:k], len(entries) - k)], steps)
 
     # Step 2: nearest upcoming days first, as many as fit.
-    return finish(d, _fill(fixed, base_future, d, budget), steps)
+    return finish(d, _fill(fixed, base_future, d, budget, lines), steps)

@@ -23,10 +23,11 @@ from ..calendar import (
     collect_occurrences,
     plan_layout,
 )
-from ..calendar.planner import group_height, group_margins
+from ..calendar.planner import entry_height, group_height, group_margins
 from .i18n import Formatter
 from .profiles import effective_color_mode, get_profile
-from .variants import get_variant
+from .measure import text_width
+from .variants import RowStyle, get_variant
 
 TEMPLATE_DIR = Path(__file__).parent / "templates"
 FONT_DIR = Path(__file__).parent / "fonts"
@@ -106,7 +107,8 @@ class DisplayDocument:
         return self.height > self.width
 
 
-def _entry_vm(entry, group_offset: int, fmt: Formatter, color: bool) -> dict:
+def _entry_texts(entry, group_offset: int, fmt: Formatter) -> dict:
+    """The strings shown for one entry (shared by measuring and rendering)."""
     o = entry.occ
     detail = None
     if o.years:
@@ -125,19 +127,79 @@ def _entry_vm(entry, group_offset: int, fmt: Formatter, color: bool) -> dict:
             span = fmt.range(o.date, o.end_date)
     return {
         "title": o.title,
-        "type": o.event_type,
-        "icon": icon_svg(o.event_type),
         "detail": detail,
         "span": span,
         "time": o.time.strftime("%H:%M") if o.time else None,
-        "color": TYPE_COLORS.get(o.event_type, "black") if color else "black",
-        "ongoing": entry.ongoing,
     }
 
 
-def _group_vm(pg: PlannedGroup, height: int, margin: int, fmt: Formatter, color: bool) -> dict:
+_SIGN = {"past": -1, "today": 0, "future": 1}
+SAFETY = 0.97  # measured widths are within ~2% of Chromium; keep a margin
+
+
+def _title_fits(texts: dict, style: RowStyle, f: float, avail: float) -> bool:
+    """Whether the title fits on one line next to its icon, time, span and detail."""
+    row = style.title.size(f)
+    used = 1.55 * row  # icon box: 1.1em + 0.45em margin
+    if texts["time"]:
+        time_style = style.time or style.title
+        used += text_width(texts["time"], time_style, f) + 0.5 * time_style.size(f)
+    if texts["span"]:
+        used += text_width(texts["span"], style.span, f) + 0.6 * style.span.size(f)
+    if texts["detail"]:
+        used += text_width(texts["detail"], style.detail, f) + 0.7 * style.detail.size(f)
+    return text_width(texts["title"], style.title, f) <= (avail - used) * SAFETY - 2
+
+
+def _date_column_width(variant, groups, f: float, fmt: Formatter, today: dt.date) -> float:
+    """Width of the date column: the widest label that may appear, plus a gap."""
+    ls = variant.date_label
+    widest = 0.0
+    for g in groups:
+        rel = fmt.relative(g.offset)
+        if g.offset == 0:
+            w = text_width(rel, ls.today, f)
+        elif rel:
+            w = text_width(rel, ls.relative, f)
+        elif variant.key == "typographic":
+            sub = fmt.weekday_short(g.date)
+            if g.date.month != today.month:
+                sub += " " + fmt.month_short(g.date)
+            w = 1.35 * ls.number.size(f) + text_width(sub, ls.weekday, f)
+        else:
+            wd = max(text_width(fmt.weekday_short(g.date), ls.weekday, f), ls.weekday_min_em * ls.weekday.size(f))
+            w = (
+                wd
+                + text_width(str(g.date.day), ls.number, f)
+                + 0.55 * ls.number.size(f)  # spacing around the number
+                + text_width(fmt.month_short(g.date), ls.month, f)
+            )
+        widest = max(widest, w)
+    return float(round(widest + ls.gap_em * f))
+
+
+def _entry_vm(entry, group_offset: int, fmt: Formatter, color: bool, h: int, wrap: bool) -> dict:
+    o = entry.occ
+    return {
+        **_entry_texts(entry, group_offset, fmt),
+        "type": o.event_type,
+        "icon": icon_svg(o.event_type),
+        "color": TYPE_COLORS.get(o.event_type, "black") if color else "black",
+        "ongoing": entry.ongoing,
+        "h": h,
+        "wrap": wrap,
+        "lh": round(h / 2, 1) if wrap else None,  # two lines share the row height
+    }
+
+
+def _group_vm(pg: PlannedGroup, d, lines_fn, height: int, margin: int, fmt: Formatter, color: bool) -> dict:
     g = pg.group
     rel_label = fmt.relative(g.offset)
+    entries = []
+    for e in pg.entries:
+        h = entry_height(e, pg.relation, d, lines_fn)
+        base = d.today_item_h if pg.relation == "today" else d.item_h
+        entries.append(_entry_vm(e, g.offset, fmt, color, h, h > base))
     return {
         "date": g.date,
         "offset": g.offset,
@@ -146,33 +208,64 @@ def _group_vm(pg: PlannedGroup, height: int, margin: int, fmt: Formatter, color:
         "weekday": fmt.weekday_short(g.date),
         "weekday_long": fmt.weekday(g.date),
         "month": fmt.month_short(g.date),
-        "label": rel_label or f"{fmt.weekday_short(g.date)} {fmt.short_date(g.date)}",
+        "month_long": fmt.month(g.date),
         "relative": rel_label,
-        "in_days": fmt.t("in_days", n=g.offset) if g.offset > 1 else None,
-        "entries": [_entry_vm(e, g.offset, fmt, color) for e in pg.entries],
+        "entries": entries,
         "hidden": pg.hidden,
         "more": (fmt.t("more_today" if g.offset == 0 else "more", n=pg.hidden) if pg.hidden else None),
+        "row_h": d.today_item_h if pg.relation == "today" else d.item_h,
         "height": height,
         "margin": margin,
     }
 
 
-def _today_panel(today_group, variant, frame: dict, orientation: str, scale: float, fmt: Formatter, color: bool):
-    """Fit today's entries into a dedicated panel (variant C)."""
+def _today_panel_rows(today_group, variant, orientation: str, scale: float, fmt: Formatter, min_font: float):
+    """Heights of today's rows in variant C's panel (one or two lines each).
+
+    The panel steps its text size down (never below the minimum readable
+    size) until all of today's entries fit, so busy days stay complete.
+    """
     spec = variant.today_panel[orientation]
-    row_h = int(round(spec["row_h"] * scale))
-    max_rows = max(1, frame["rows_h"] // row_h)
-    entries = today_group.entries
-    hidden = 0
-    if len(entries) > max_rows:
-        hidden = len(entries) - (max_rows - 1)
-        entries = entries[: max_rows - 1]
+    style = variant.today_row
+    avail = variant.frames[orientation]["panel_w"] - 2 * spec["inset"]
+    capacity = variant.frames[orientation]["rows_h"] + round(spec["grow_max"] * scale)
+    best = None
+    for step in (1.0, 0.88, 0.76, 0.66):
+        font = spec["font"] * scale * step
+        if best is not None and font < min_font:
+            break
+        row_h = round(spec["row_h"] * scale * step)
+        wrap_h = round(spec["wrap_h"] * scale * step)
+        rows = []
+        for e in today_group.entries:
+            fits = _title_fits(_entry_texts(e, 0, fmt), style, font, avail)
+            rows.append((e, row_h if fits else row_h + wrap_h))
+        best = (rows, row_h, font)
+        if sum(h for _, h in rows) <= capacity:
+            break
+    return best
+
+
+def _today_panel(rows, row_h: int, font: float, frame: dict, fmt: Formatter, color: bool):
+    """Fit today's rows into the panel; an explicit "+N meer" row if needed."""
+    budget = frame["rows_h"]
+    shown, used = [], 0
+    for e, h in rows:
+        if used + h > budget:
+            break
+        shown.append((e, h))
+        used += h
+    hidden = len(rows) - len(shown)
+    while hidden and shown and used + row_h > budget:  # make room for "+N meer"
+        _, h = shown.pop()
+        used -= h
+        hidden += 1
     return {
-        "entries": [_entry_vm(e, 0, fmt, color) for e in entries],
+        "entries": [_entry_vm(e, 0, fmt, color, h, h > row_h) for e, h in shown],
         "hidden": hidden,
         "more": fmt.t("more_today", n=hidden) if hidden else None,
         "row_h": row_h,
-        "font": round(spec["font"] * scale, 1),
+        "font": round(font, 1),
     }
 
 
@@ -201,22 +294,51 @@ def compose(
         ),
     )
     groups = build_timeline(occurrences, today, opts.past_days, horizon)
-    today_count = len(next(g for g in groups if g.offset == 0).entries)
-    frame = variant.frame(orientation, today_count, opts.font_scale)
-    densities = variant.densities(orientation, opts.font_scale)
+    today_group = next(g for g in groups if g.offset == 0)
+
+    panel_rows = None
+    today_need = 0
+    if variant.today_panel:
+        panel_rows, panel_row_h, panel_font = _today_panel_rows(
+            today_group, variant, orientation, opts.font_scale, fmt, opts.min_font_px * opts.font_scale
+        )
+        today_need = sum(h for _, h in panel_rows)
+    frame = variant.frame(orientation, today_need, opts.font_scale)
+    column = variant.date_mode(orientation) == "column"
+
+    date_w_cache: dict[float, float] = {}
+
+    def date_w(d) -> float:
+        if not column:
+            return 0.0
+        if d.font_px not in date_w_cache:
+            date_w_cache[d.font_px] = _date_column_width(variant, groups, d.font_px, fmt, today)
+        return date_w_cache[d.font_px]
+
+    def lines_fn(entry, relation: str, d) -> int:
+        style = variant.rows.get(relation)
+        if style is None:
+            return 1
+        avail = variant.row_width(orientation, relation, frame, date_w(d))
+        texts = _entry_texts(entry, _SIGN[relation], fmt)
+        return 1 if _title_fits(texts, style, d.font_px, avail) else 2
+
     plan = plan_layout(
         groups,
         budget=frame["body_h"],
-        densities=densities,
+        densities=variant.densities(orientation, opts.font_scale),
         future_days=opts.future_days,
         max_future_days=horizon,
         adaptive=opts.adaptive,
-        min_font_px=opts.min_font_px,
+        # "Tekstgrootte 130%" means: never smaller than 130% of the minimum.
+        min_font_px=opts.min_font_px * opts.font_scale,
+        lines_fn=lines_fn,
     )
     d = plan.density
     margins = group_margins(plan.groups, d)
     group_vms = [
-        _group_vm(pg, group_height(pg, d), m, fmt, color) for pg, m in zip(plan.groups, margins)
+        _group_vm(pg, d, lines_fn, group_height(pg, d, lines_fn), m, fmt, color)
+        for pg, m in zip(plan.groups, margins)
     ]
     today_vm = next(g for g in group_vms if g["relation"] == "today")
 
@@ -233,6 +355,8 @@ def compose(
         "height": height,
         "orientation": orientation,
         "frame": frame,
+        "date_mode": variant.date_mode(orientation),
+        "date_w": date_w(d),
         "variant": variant.key,
         "color": color,
         "font_base": font_base.rstrip("/") + "/",
@@ -261,9 +385,7 @@ def compose(
         },
         "footer": footer,
         "today_panel": (
-            _today_panel(plan.today.group, variant, frame, orientation, opts.font_scale, fmt, color)
-            if variant.today_panel
-            else None
+            _today_panel(panel_rows, panel_row_h, panel_font, frame, fmt, color) if panel_rows is not None else None
         ),
     }
     html = _env.get_template(variant.template).render(**ctx)

@@ -1,6 +1,7 @@
 {% extends "_base.html.j2" %}
 {% from "_macros.html.j2" import entry_row, more_row %}
 {% set f = frame %}
+{# Geometry: variants.py (minimal). Row heights come from the planner. #}
 
 {% block style %}
 .brand { font: 600 12px/1 "Inter"; letter-spacing: .26em; text-transform: uppercase; }
@@ -8,34 +9,40 @@
   font-family: "Fraunces"; font-weight: 400; font-variation-settings: "opsz" 144, "SOFT" 0, "WONK" 0;
   letter-spacing: -.035em; line-height: .8;
 }
-.wday { font: italic 400 32px/1.1 "Fraunces"; font-variation-settings: "opsz" 72; }
-.mon { font: 600 14px/1 "Inter"; letter-spacing: .18em; text-transform: uppercase; }
+.wday { font: italic 400 30px/1.1 "Fraunces"; font-variation-settings: "opsz" 72; }
+.mon { font: 600 13px/1 "Inter"; letter-spacing: .18em; text-transform: uppercase; }
 .side-foot { font: 500 13px/1.4 "Inter"; letter-spacing: .04em; }
 .side-foot .acc { color: var(--accent); }
 .rule-v { width: 1px; background: #000; }
 .rule-h { height: 1px; background: #000; }
 
-.body { overflow: hidden; }
-.group .date {
-  flex: none; width: 96px; display: flex; align-items: center;
-  height: var(--ih); font-size: calc(var(--f) * .8); white-space: nowrap;
+/* Date column (landscape) */
+.col .date {
+  flex: none; display: flex; align-items: center; white-space: nowrap;
+  height: var(--ih); font-size: calc(var(--f) * .8);
 }
-.group .date .dw { width: 1.75em; font-weight: 500; }
-.group .date .dn { font-family: "Fraunces"; font-weight: 600; font-size: 1.3em; margin-right: .28em; font-variation-settings: "opsz" 36; }
-.group .date .dm { font-weight: 500; letter-spacing: .03em; }
-.group .date .rel { font-family: "Fraunces"; font-style: italic; font-weight: 500; font-size: 1.15em; }
+.col .date .dw { display: inline-block; min-width: 1.6em; font-weight: 500; }
+.col .date .dn { font-family: "Fraunces"; font-weight: 600; font-size: 1.3em; margin: 0 .22em 0 .06em; font-variation-settings: "opsz" 36; }
+.col .date .dm { font-weight: 500; letter-spacing: .03em; }
+.col .date .rel { font-family: "Fraunces"; font-style: italic; font-weight: 500; font-size: 1.15em; }
+.col.past .date, .col.past .date .dn { font-weight: 400; }
+.col.today .date { height: var(--tih); }
+.col.today .date .rel { font-style: normal; font-weight: 700; }
+
+/* Date header (portrait) */
+.dhead { font: italic 500 calc(var(--f) * .95) "Fraunces"; font-variation-settings: "opsz" 36; }
+.dhead .num { font-style: normal; font-weight: 600; margin: 0 .18em; }
+.past .dhead { font-weight: 400; }
+.today .dhead { font-style: normal; font-weight: 700; font-size: calc(var(--f) * 1.05); }
+
 .entry, .more { font-size: var(--f); font-weight: 500; }
 .entry .detail, .entry .span { font-weight: 500; letter-spacing: .01em; }
 
-/* Past: smaller italic serif, visually receding without relying on grey. */
+/* Past: smaller italic serif, receding without relying on grey. */
 .past .entry { font-family: "Fraunces"; font-style: italic; font-weight: 400; font-size: calc(var(--f) * .9); }
-.past .date { font-weight: 400; }
-.past .date .dn { font-weight: 400; }
 
 /* Today: accent bar, larger serif names. */
 .today { padding: var(--tpad) 0; }
-.today .date { height: var(--tih); }
-.today .date .rel { font-style: normal; font-weight: 700; font-size: calc(var(--f) * 1.15); letter-spacing: -.01em; }
 .today .rows { border-left: 5px solid var(--accent); padding-left: 14px; }
 .today .entry { font-family: "Fraunces"; font-weight: 600; font-size: calc(var(--f) * 1.28); font-variation-settings: "opsz" 48; }
 .today .entry .detail { font-family: "Inter"; font-weight: 600; font-size: .66em; letter-spacing: .02em; }
@@ -44,22 +51,36 @@
 .none { font-family: "Fraunces"; font-style: italic; font-size: 17px; }
 {% endblock %}
 
+{% macro rows(g) %}
+<div class="rows">
+  {% for e in g.entries %}{{ entry_row(e) }}{% endfor %}
+  {% if g.more %}{{ more_row(g.more, g.row_h) }}{% endif %}
+  {% if g.relation == 'today' and not g.entries %}
+    <div class="row empty" style="height: {{ g.row_h }}px">{{ strings.nothing_today }}</div>
+  {% endif %}
+</div>
+{% endmacro %}
+
 {% macro timeline() %}
 {% for g in groups %}
-<section class="group {{ g.relation }}" style="height: {{ g.height }}px; margin-top: {{ g.margin }}px">
-  <div class="date">
-    {% if g.relative %}<span class="rel">{{ g.relative }}</span>
-    {% else %}<span class="dw">{{ g.weekday }}</span><span class="dn">{{ g.day }}</span><span class="dm">{{ g.month }}</span>{% endif %}
-  </div>
-  <div class="rows">
-    {% set h = 'var(--tih)' if g.relation == 'today' else 'var(--ih)' %}
-    {% for e in g.entries %}{{ entry_row(e, h) }}{% endfor %}
-    {% if g.more %}{{ more_row(g.more, h) }}{% endif %}
-    {% if g.relation == 'today' and not g.entries %}
-      <div class="row empty" style="height: var(--tih)">{{ strings.nothing_today }}</div>
-    {% endif %}
-  </div>
-</section>
+  {% if date_mode == 'column' %}
+  <section class="group col {{ g.relation }}" style="height: {{ g.height }}px; margin-top: {{ g.margin }}px">
+    <div class="date" style="width: {{ date_w }}px">
+      {% if g.relation == 'today' %}<span class="rel">{{ strings.today }}</span>
+      {% elif g.relative %}<span class="rel">{{ g.relative }}</span>
+      {% else %}<span class="dw">{{ g.weekday }}</span><span class="dn">{{ g.day }}</span><span class="dm">{{ g.month }}</span>{% endif %}
+    </div>
+    {{ rows(g) }}
+  </section>
+  {% else %}
+  <section class="group {{ g.relation }}" style="height: {{ g.height }}px; margin-top: {{ g.margin }}px">
+    <div class="dhead" style="height: {{ d.today_header_h if g.relation == 'today' else d.header_h }}px"><span>{% if g.relation == 'today' %}{{ strings.today }}
+      {% elif g.relative %}{{ g.relative }}<span class="num">·</span>{{ g.weekday_long }} {{ g.day }} {{ g.month_long }}
+      {% else %}{{ g.weekday_long }}<span class="num">{{ g.day }}</span>{{ g.month_long }}{% endif %}</span>
+    </div>
+    {{ rows(g) }}
+  </section>
+  {% endif %}
 {% endfor %}
 {% if not has_upcoming %}<p class="none" style="margin-top: 18px">{{ strings.nothing_upcoming }}</p>{% endif %}
 {% endmacro %}
@@ -68,7 +89,7 @@
 {% if orientation == 'landscape' %}
   <div class="abs" style="left: {{ f.pad }}px; top: {{ f.pad }}px; width: {{ f.side_w }}px; height: {{ height - 2 * f.pad }}px">
     <div class="brand">{{ title }}</div>
-    <div class="bigday" style="font-size: 184px; margin-top: 34px">{{ today.day }}</div>
+    <div class="bigday" style="font-size: {{ f.big }}px; margin-top: 36px">{{ today.day }}</div>
     <div class="wday" style="margin-top: 14px">{{ today.weekday }}</div>
     <div class="mon" style="margin-top: 12px">{{ today.month }} {{ today.year }}</div>
     <div class="abs side-foot" style="left: 0; bottom: 0; width: {{ f.side_w }}px">
@@ -81,7 +102,7 @@
   <div class="abs" style="left: {{ f.pad }}px; top: {{ f.pad }}px; width: {{ width - 2 * f.pad }}px; height: {{ f.header_h }}px">
     <div class="brand">{{ title }}</div>
     <div style="display: flex; align-items: flex-end; margin-top: 22px">
-      <div class="bigday" style="font-size: 150px">{{ today.day }}</div>
+      <div class="bigday" style="font-size: 140px">{{ today.day }}</div>
       <div style="margin-left: 22px; padding-bottom: 6px">
         <div class="wday">{{ today.weekday }}</div>
         <div class="mon" style="margin-top: 10px">{{ today.month }} {{ today.year }}</div>
@@ -89,11 +110,11 @@
     </div>
   </div>
   <div class="abs rule-h" style="left: {{ f.pad }}px; top: {{ f.rule_y }}px; width: {{ width - 2 * f.pad }}px"></div>
-  <div class="abs side-foot" style="left: {{ f.pad }}px; bottom: {{ f.pad - 6 }}px; width: {{ width - 2 * f.pad }}px; display: flex; justify-content: space-between">
+  <div class="abs side-foot" style="left: {{ f.pad }}px; bottom: {{ f.pad - 8 }}px; width: {{ width - 2 * f.pad }}px; display: flex; justify-content: space-between">
     <span>{{ today.week }}</span>{% if footer %}<span class="acc">{{ footer }}</span>{% endif %}
   </div>
 {% endif %}
-<main class="abs body" style="left: {{ f.body_x }}px; top: {{ f.body_y }}px; width: {{ f.body_w }}px; height: {{ f.body_h }}px">
+<main class="abs" style="left: {{ f.body_x }}px; top: {{ f.body_y }}px; width: {{ f.body_w }}px; height: {{ f.body_h }}px; overflow: hidden">
   {{ timeline() }}
 </main>
 {% endblock %}

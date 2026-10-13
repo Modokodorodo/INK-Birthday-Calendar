@@ -6,7 +6,7 @@ import { useSettings } from "../lib/settings";
 import type { Device } from "../lib/types";
 import { useConfirm, useToast } from "./feedback";
 import { IconBattery, IconCopy, IconPlus, IconRefresh, IconTrash, IconWifi } from "./icons";
-import { ErrorNote, Field, Loading, Modal, Segmented, Spinner } from "./ui";
+import { ErrorNote, Field, Loading, Modal, Spinner } from "./ui";
 
 function online(d: Device) {
   if (!d.last_seen) return "never";
@@ -20,7 +20,6 @@ export default function DevicesPanel() {
   const [addOpen, setAddOpen] = useState(false);
   const [name, setName] = useState("Badkamerdeur");
   const [model, setModel] = useState("");
-  const [orientation, setOrientation] = useState<"landscape" | "portrait">("landscape");
   const [busy, setBusy] = useState(false);
   const [token, setToken] = useState<{ device: Device; token: string } | null>(null);
   const toast = useToast();
@@ -33,7 +32,6 @@ export default function DevicesPanel() {
       const dev = await api.post<Device & { token: string }>("/api/devices", {
         name,
         display_model: model || settings?.display_profile,
-        orientation,
       });
       setAddOpen(false);
       setToken({ device: dev, token: dev.token });
@@ -123,7 +121,8 @@ export default function DevicesPanel() {
                     {d.name} <span className="text-[13px] font-normal text-ink-faint">#{d.id}</span>
                   </p>
                   <p className="text-[13px] text-ink-faint">
-                    {profileLabel(d.display_model)} · {d.orientation === "portrait" ? "staand" : "liggend"} · laatst
+                    {profileLabel(d.display_model)} · {settings?.display_orientation === "portrait" ? "staand" : "liggend"}
+                    {settings?.display_flip ? " (180°)" : ""} · laatst
                     gezien {timeAgo(d.last_seen)}
                     {d.firmware_version && ` · firmware ${d.firmware_version}`}
                   </p>
@@ -181,17 +180,9 @@ export default function DevicesPanel() {
               ))}
             </select>
           </Field>
-          <div className="space-y-1.5">
-            <span className="block text-sm font-medium">Oriëntatie</span>
-            <Segmented
-              value={orientation}
-              onChange={setOrientation}
-              options={[
-                { value: "landscape", label: "Liggend" },
-                { value: "portrait", label: "Staand" },
-              ]}
-            />
-          </div>
+          <p className="text-[13px] text-ink-faint">
+            Ontwerp en oriëntatie stel je in op deze Display-pagina; ze gelden voor alle gekoppelde schermen.
+          </p>
         </form>
       </Modal>
 

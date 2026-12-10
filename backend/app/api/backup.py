@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from .. import backup
 from ..auth import require_admin
 from ..db import get_db
-from ..sample_data import load_sample_data
+from ..sample_data import load_sample_data, remove_sample_data
 
 router = APIRouter(prefix="/api/backup", tags=["backup"], dependencies=[Depends(require_admin)])
 
@@ -66,3 +66,9 @@ def download_snapshot(name: str):
 def sample_data(db: Session = Depends(get_db)):
     backup.snapshot("pre-sample")
     return {"added": load_sample_data(db)}
+
+
+@router.delete("/sample-data")
+def delete_sample_data(db: Session = Depends(get_db)):
+    backup.snapshot("pre-sample-removal")
+    return {"removed": remove_sample_data(db)}

@@ -280,6 +280,23 @@ function BackupSection() {
     toast(`${res.added} voorbeelditems toegevoegd`);
   };
 
+  const removeSamples = async () => {
+    const ok = await confirm({
+      title: "Voorbeeldgegevens verwijderen?",
+      message: "We verwijderen de fictieve personen en gebeurtenissen. Je eigen gegevens blijven behouden. Vooraf maken we automatisch een momentopname.",
+      confirmLabel: "Verwijderen",
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      const res = await api.del<{ removed: number }>("/api/backup/sample-data");
+      toast(res.removed ? `${res.removed} voorbeelditems verwijderd` : "Er waren geen voorbeeldgegevens");
+      void snaps.reload();
+    } catch (e) {
+      toast((e as Error).message, "error");
+    }
+  };
+
   return (
     <Section title="Back-up" description="Automatisch elke dag een momentopname (laatste 30 bewaard). Exporteer af en toe ook naar een andere plek.">
       <div className="flex flex-wrap gap-2">
@@ -316,7 +333,10 @@ function BackupSection() {
         )}
       </div>
       <div className="border-t border-ink-line pt-4">
-        <button className="btn-ghost -ml-3 text-sm" onClick={loadSamples}>Voorbeeldgegevens laden</button>
+        <div className="-ml-3 flex flex-wrap gap-1">
+          <button className="btn-ghost text-sm" onClick={loadSamples}>Voorbeeldgegevens laden</button>
+          <button className="btn-ghost text-sm" onClick={removeSamples}>Voorbeeldgegevens verwijderen</button>
+        </div>
       </div>
     </Section>
   );

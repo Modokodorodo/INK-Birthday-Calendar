@@ -1,5 +1,5 @@
 name: INK Calendar
-version: "1.0.0"
+version: "1.0.1"
 slug: ink_calendar
 # Prebuilt by .github/workflows/addon.yml; Home Assistant only downloads it.
 # Raise `version` to publish an update (it is also the image tag).

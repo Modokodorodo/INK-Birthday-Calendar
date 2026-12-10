@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import datetime as dt
 
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from .models import Event, Person
@@ -116,3 +117,21 @@ def load_sample_data(db: Session) -> int:
     db.add_all(events)
     db.commit()
     return len(persons) + len(events)
+
+
+def remove_sample_data(db: Session) -> int:
+    """Delete the sample persons and events. Returns the number of rows removed.
+
+    Sample events carry source="sample". Persons have no marker, so they are
+    matched on name and full birthday (including the birth year), which a real
+    person practically never shares with the fictional set.
+    """
+    removed = db.execute(delete(Event).where(Event.source == "sample")).rowcount or 0
+    wanted = {(n, m, d, D(y, m, d) if y else None) for n, m, d, y, _ in PERSONS}
+    for person in db.scalars(select(Person)):
+        key = (person.name, person.birthday_month, person.birthday_day, person.date_of_birth)
+        if key in wanted:
+            db.delete(person)
+            removed += 1
+    db.commit()
+    return removed

@@ -284,3 +284,18 @@ def test_import_rejects_garbage(client):
 
 def test_snapshot_download_rejects_traversal(client):
     assert client.get("/api/backup/snapshots/..%2Fsecret.key").status_code == 404
+
+
+def test_remove_sample_data_keeps_own_data(client):
+    own = client.post("/api/persons", json={"name": "Eigen Persoon", "birthday_month": 5, "birthday_day": 1})
+    assert own.status_code == 201
+    added = client.post("/api/backup/sample-data").json()["added"]
+    assert added > 0
+    r = client.delete("/api/backup/sample-data")
+    assert r.status_code == 200
+    assert r.json()["removed"] == added
+    names = [p["name"] for p in client.get("/api/persons").json()]
+    assert "Eigen Persoon" in names
+    assert not any(e["source"] == "sample" for e in client.get("/api/calendar/events").json())
+    assert client.delete("/api/backup/sample-data").json()["removed"] == 0
+    client.delete(f"/api/persons/{own.json()['id']}")

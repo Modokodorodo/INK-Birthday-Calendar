@@ -62,6 +62,7 @@ All settings are optional environment variables (`.env`):
 | `INK_DATA_DIR` | `./data` (`/data` in Docker) | Database, secret key, snapshots, render cache |
 | `INK_SAMPLE_DATA` | `false` | Load fictional sample data into an empty database |
 | `INK_AUTH_ENABLED` | `true` | Set `false` only for local development |
+| `INK_BROWSER_IDLE_SECONDS` | `120` | Stop headless Chromium after this many seconds without renders (`0` = keep running) |
 | `INK_SECRET_KEY` | generated in `data/secret.key` | Session signing key |
 | `TZ` | `Europe/Brussels` | Container timezone (the app uses the timezone from *Instellingen*) |
 
@@ -117,4 +118,22 @@ final; see [HARDWARE.md](HARDWARE.md).
 
 ## Home Assistant
 
-Not required. Integration ideas are listed in [ARCHITECTURE.md](ARCHITECTURE.md#future-integrations).
+Not required, but Home Assistant OS / Supervised can run the server as an add-on
+(64-bit only: `aarch64` or `amd64`). It idles at about 80 MB of memory because
+headless Chromium only runs while rendering (`INK_BROWSER_IDLE_SECONDS=60`).
+
+1. Settings → Add-ons → Add-on Store → ⋮ → **Repositories**, add
+   `https://github.com/Modokodorodo/INK-Birthday-Calendar`.
+2. Install **INK Calendar**, start it, and find the generated admin password in
+   its **Log** tab.
+3. Point the display at `http://<ha-ip>:8000` (`set server` on the serial console).
+
+The add-on lives in [ink_calendar/](ink_calendar/) (user docs, in Dutch:
+[ink_calendar/DOCS.md](ink_calendar/DOCS.md)). Home Assistant does not build it:
+[.github/workflows/addon.yml](.github/workflows/addon.yml) runs the tests and
+publishes `ghcr.io/modokodorodo/ink-calendar-{amd64,aarch64}` from the `addon`
+stage of the [Dockerfile](Dockerfile). **To release an update, raise `version` in
+[ink_calendar/config.yaml](ink_calendar/config.yaml)** (and add a line to its
+CHANGELOG.md) and push to `main`; Home Assistant then offers the update.
+
+Integration ideas are listed in [ARCHITECTURE.md](ARCHITECTURE.md#future-integrations).

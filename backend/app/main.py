@@ -58,7 +58,8 @@ async def _daily_snapshots():
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_database()
-    rasterizer = Rasterizer(get_config().render_cache_dir)
+    cfg = get_config()
+    rasterizer = Rasterizer(cfg.render_cache_dir, idle_timeout=cfg.browser_idle_seconds)
     app.state.pipeline = RenderPipeline(rasterizer)
     task = asyncio.create_task(_daily_snapshots())
     log.info("INK Calendar ready (data: %s)", get_config().data_dir)

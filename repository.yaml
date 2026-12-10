@@ -1,0 +1,5 @@
+# Home Assistant add-on repository. Add this repository's URL in
+# Settings > Add-ons > Add-on Store > ⋮ > Repositories.
+name: INK Calendar
+url: https://github.com/Modokodorodo/INK-Birthday-Calendar
+maintainer: Modokodorodo

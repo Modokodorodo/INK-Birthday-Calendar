@@ -46,6 +46,8 @@ class Config:
     auth_enabled: bool
     sample_data: bool
     frontend_dist: Path
+    # Seconds without renders before Chromium is shut down (0 = keep it running).
+    browser_idle_seconds: int = 120
     session_max_age: int = 60 * 60 * 24 * 30  # 30 days
 
     @property
@@ -87,4 +89,5 @@ def get_config() -> Config:
         frontend_dist=Path(
             os.environ.get("INK_FRONTEND_DIST", str(REPO_DIR / "frontend" / "dist"))
         ).resolve(),
+        browser_idle_seconds=int(os.environ.get("INK_BROWSER_IDLE_SECONDS", "120")),
     )

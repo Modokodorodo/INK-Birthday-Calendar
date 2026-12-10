@@ -123,9 +123,11 @@ simulator ("Automatische indeling: periode ingekort tot wat past").
 - `compose.py` runs engine → planner → view model → Jinja2 template. Group heights
   and margins are computed in Python and written into the HTML, so the template
   cannot drift from the plan.
-- `rasterizer.py` holds one long-lived headless Chromium. Each page is written to
+- `rasterizer.py` holds one headless Chromium. Each page is written to
   a temp file and loaded via `file://`, so the bundled OFL fonts (Fraunces, Inter,
-  Space Grotesk) load offline. Renders are serialized; Chromium starts lazily.
+  Space Grotesk) load offline. Renders are serialized; Chromium starts lazily and
+  stops after `INK_BROWSER_IDLE_SECONDS` (default 120) without renders, so a
+  small always-on host only pays its ~70 MB while rendering.
 - `pipeline.py` keeps an LRU cache keyed by hash(HTML, size, colour mode). The
   device **image version** is a hash of the encoded payload, so identical days
   never trigger a panel refresh.

@@ -113,3 +113,29 @@ def test_device_image_rotation_and_flip():
     assert normal.tobytes() == upright.rotate(-90, expand=True).tobytes()
     assert res.device_version(True) != res.device_version(False)
     assert len(res.device_raw(True)) == 48000
+
+
+def test_rasterizer_stops_when_idle_and_restarts():
+    async def go():
+        import tempfile
+        from pathlib import Path
+
+        r = Rasterizer(Path(tempfile.mkdtemp()), idle_timeout=0.3)
+        html = "<html><body style='margin:0;background:#f00'></body></html>"
+        try:
+            first = await r.render(html, 20, 10)
+            assert r.running
+            await asyncio.sleep(1.6)
+            assert not r.running
+            second = await r.render(html, 20, 10)
+            assert r.running
+            return first, second
+        finally:
+            await r.close()
+
+    try:
+        first, second = asyncio.run(go())
+    except RasterizerUnavailable:
+        pytest.skip("Chromium not installed")
+    assert first == second
+    assert Image.open(io.BytesIO(first)).convert("RGB").getpixel((0, 0)) == (255, 0, 0)

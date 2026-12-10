@@ -1,6 +1,8 @@
 services:
   ink-calendar:
-    build: .
+    build:
+      context: .
+      target: app
     image: ink-calendar:latest
     container_name: ink-calendar
     restart: unless-stopped

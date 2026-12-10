@@ -1,9 +1,11 @@
 """HTML -> PNG rasterization with a long-lived headless Chromium (Playwright).
 
 The browser is started lazily on first use and reused; pages are rendered one at
-a time (a household calendar renders a handful of images per day). HTML is
-written to a file in the render cache so that the bundled fonts load through
-file:// URLs without any network access.
+a time (a household calendar renders a handful of images per day). With an idle
+timeout the browser is shut down after that many seconds without renders, so a
+small always-on host (e.g. Home Assistant) only pays Chromium's memory while it
+is actually rendering. HTML is written to a file in the render cache so that the
+bundled fonts load through file:// URLs without any network access.
 """
 
 from __future__ import annotations
@@ -21,12 +23,20 @@ class RasterizerUnavailable(RuntimeError):
 
 
 class Rasterizer:
-    def __init__(self, work_dir: Path):
+    def __init__(self, work_dir: Path, idle_timeout: float | None = None):
         self.work_dir = work_dir
+        self.idle_timeout = idle_timeout if idle_timeout and idle_timeout > 0 else None
         self._pw = None
         self._browser = None
         self._lock: asyncio.Lock | None = None
         self._start_lock: asyncio.Lock | None = None
+        self._active = 0
+        self._last_used = 0.0
+        self._idle_task: asyncio.Task | None = None
+
+    @property
+    def running(self) -> bool:
+        return self._browser is not None
 
     async def _ensure(self):
         if self._lock is None:
@@ -45,16 +55,51 @@ class Rasterizer:
         try:
             self._pw = await async_playwright().start()
             self._browser = await self._pw.chromium.launch(
-                args=["--disable-gpu", "--font-render-hinting=none", "--disable-lcd-text"]
+                args=[
+                    "--disable-gpu",
+                    "--font-render-hinting=none",
+                    "--disable-lcd-text",
+                    # Containers often have a tiny /dev/shm; use /tmp instead.
+                    "--disable-dev-shm-usage",
+                ]
             )
             log.info("Chromium started for display rendering")
         except Exception as exc:
+            await self._shutdown()
             raise RasterizerUnavailable(
                 "Chromium could not be started. Run `python -m playwright install chromium`."
             ) from exc
+        if self.idle_timeout and (self._idle_task is None or self._idle_task.done()):
+            self._idle_task = asyncio.create_task(self._idle_watch())
+
+    async def _idle_watch(self):
+        """Shut the browser down once no render has run for `idle_timeout` seconds."""
+        loop = asyncio.get_running_loop()
+        while self._browser is not None:
+            delay = self._last_used + self.idle_timeout - loop.time()
+            if self._active or delay > 0:
+                await asyncio.sleep(max(delay, 1.0))
+                continue
+            # The start lock keeps new renders waiting in _ensure() until the
+            # browser is fully closed; they then start a fresh one.
+            async with self._start_lock:
+                if self._active == 0 and loop.time() - self._last_used >= self.idle_timeout:
+                    await self._shutdown()
+                    log.info("Chromium stopped after %.0f s idle", self.idle_timeout)
+                    return
 
     async def render(self, html: str, width: int, height: int) -> bytes:
-        await self._ensure()
+        # Counted before _ensure() so the idle watcher never closes the browser
+        # between start-up and use.
+        self._active += 1
+        try:
+            await self._ensure()
+            return await self._render(html, width, height)
+        finally:
+            self._active -= 1
+            self._last_used = asyncio.get_running_loop().time()
+
+    async def _render(self, html: str, width: int, height: int) -> bytes:
         assert self._lock is not None
         # Unique name per call: concurrent renders of identical HTML must not
         # delete each other's file.
@@ -76,12 +121,25 @@ class Rasterizer:
         finally:
             path.unlink(missing_ok=True)
 
-    async def close(self):
+    async def _shutdown(self):
         if self._browser is not None:
-            await self._browser.close()
-            self._browser = None
+            browser, self._browser = self._browser, None
+            try:
+                await browser.close()
+            except Exception:  # pragma: no cover - already gone
+                log.debug("Chromium close failed", exc_info=True)
         if self._pw is not None:
-            await self._pw.stop()
-            self._pw = None
+            pw, self._pw = self._pw, None
+            await pw.stop()
+
+    async def close(self):
+        if self._idle_task is not None:
+            self._idle_task.cancel()
+            try:
+                await self._idle_task
+            except asyncio.CancelledError:
+                pass
+            self._idle_task = None
+        await self._shutdown()
         self._lock = None
         self._start_lock = None

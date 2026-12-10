@@ -152,3 +152,9 @@ export interface Snapshot {
   size: number;
   created_at: string;
 }
+
+/** Persons that look like the same person, with a Dutch reason. */
+export interface PersonMatch {
+  reason: string;
+  persons: Person[];
+}

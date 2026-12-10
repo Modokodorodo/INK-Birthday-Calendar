@@ -43,6 +43,15 @@ Body:
 `birth_year` is optional. Responses also contain `next_birthday`, `days_until`
 and `turns` (age at the next birthday, or `null`).
 
+Possible duplicates (same name ignoring case, accents, punctuation and spaces;
+or the same birthday with a near-identical name):
+
+```http
+GET /api/persons/duplicates          → [{"reason": "Zelfde naam", "persons": [Person, …]}, …]
+GET /api/persons/similar?name=…&birthday_month=…&birthday_day=…&exclude_id=…
+                                     → the same shape, one person per entry (checked before saving)
+```
+
 ## Calendar events
 
 ```http
@@ -196,7 +205,8 @@ POST /api/backup/import              multipart file=<export.json>; replaces all 
 GET  /api/backup/snapshots
 POST /api/backup/snapshots           → {"name": "ink-…-manual.db"}
 GET  /api/backup/snapshots/{name}    → SQLite file
-POST /api/backup/sample-data
+POST   /api/backup/sample-data       → {"added": n}
+DELETE /api/backup/sample-data       → {"removed": n}; only the fictional persons/events (snapshot first)
 ```
 
 ## System

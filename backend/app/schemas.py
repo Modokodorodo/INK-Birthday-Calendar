@@ -102,6 +102,13 @@ class PersonOut(ORM):
     turns: Optional[int] = None
 
 
+class PersonMatch(BaseModel):
+    """Persons that look like the same person, with a Dutch reason."""
+
+    reason: str
+    persons: list[PersonOut]
+
+
 # --------------------------------------------------------------------------
 # Events
 

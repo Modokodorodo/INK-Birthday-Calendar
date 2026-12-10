@@ -9,8 +9,9 @@ from sqlalchemy.orm import Session
 from ..auth import require_admin
 from ..calendar import annual_date
 from ..db import get_db
+from ..duplicates import Candidate, duplicate_groups, similar_to
 from ..models import Person
-from ..schemas import PersonIn, PersonOut
+from ..schemas import PersonIn, PersonMatch, PersonOut
 from ..services import get_settings, today_local
 
 router = APIRouter(prefix="/api/persons", tags=["persons"], dependencies=[Depends(require_admin)])
@@ -44,6 +45,42 @@ def list_persons(
     else:
         people.sort(key=lambda p: (p.days_until, p.name.lower()))
     return people
+
+
+def _candidate(p: Person) -> Candidate:
+    return Candidate(p.id, p.name, p.birthday_month, p.birthday_day)
+
+
+# Declared before "/{person_id}" so these paths are not parsed as an id.
+@router.get("/duplicates", response_model=list[PersonMatch])
+def list_duplicates(db: Session = Depends(get_db)):
+    """Groups of existing persons that look like the same person."""
+    settings = get_settings(db)
+    today = today_local(settings)
+    people = {p.id: p for p in db.scalars(select(Person))}
+    return [
+        PersonMatch(reason=reason, persons=[person_out(people[c.id], today, settings.leap_day_rule) for c in group])
+        for reason, group in duplicate_groups(_candidate(p) for p in people.values())
+    ]
+
+
+@router.get("/similar", response_model=list[PersonMatch])
+def list_similar(
+    name: str = Query(min_length=1, max_length=100),
+    birthday_month: int = Query(ge=1, le=12),
+    birthday_day: int = Query(ge=1, le=31),
+    exclude_id: int | None = None,
+    db: Session = Depends(get_db),
+):
+    """Existing persons that look like the one about to be saved."""
+    settings = get_settings(db)
+    today = today_local(settings)
+    people = {p.id: p for p in db.scalars(select(Person))}
+    wanted = Candidate(exclude_id, name, birthday_month, birthday_day)
+    return [
+        PersonMatch(reason=reason, persons=[person_out(people[c.id], today, settings.leap_day_rule)])
+        for c, reason in similar_to(wanted, (_candidate(p) for p in people.values()))
+    ]
 
 
 def _get(db: Session, person_id: int) -> Person:

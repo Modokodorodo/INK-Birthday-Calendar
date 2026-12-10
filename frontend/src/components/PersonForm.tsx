@@ -1,8 +1,8 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { api } from "../lib/api";
-import { MONTHS } from "../lib/format";
+import { api, qs } from "../lib/api";
+import { MONTHS, birthdayLabel } from "../lib/format";
 import { useSettings } from "../lib/settings";
-import type { Person, PersonInput } from "../lib/types";
+import type { Person, PersonInput, PersonMatch } from "../lib/types";
 import { useConfirm, useToast } from "./feedback";
 import { IconTrash } from "./icons";
 import { Field, Modal, Spinner, Toggle } from "./ui";
@@ -79,6 +79,47 @@ export default function PersonForm({
     }
     setBusy(true);
     try {
+      // Warn when this looks like someone who is already in the list. Editing
+      // only asks when the name or birthday changed.
+      const changed =
+        !person ||
+        person.name !== form.name ||
+        person.birthday_month !== form.birthday_month ||
+        person.birthday_day !== form.birthday_day;
+      if (changed) {
+        const matches = await api.get<PersonMatch[]>(
+          `/api/persons/similar${qs({
+            name: form.name.trim(),
+            birthday_month: form.birthday_month,
+            birthday_day: form.birthday_day,
+            exclude_id: person?.id,
+          })}`,
+        );
+        if (matches.length) {
+          setBusy(false);
+          const ok = await confirm({
+            title: "Bestaat deze persoon al?",
+            message: (
+              <>
+                Dit lijkt op:
+                <ul className="mt-2 space-y-1">
+                  {matches.map((m) => (
+                    <li key={m.persons[0].id}>
+                      <strong className="text-ink">{m.persons[0].name}</strong>
+                      {" · "}
+                      {birthdayLabel(m.persons[0].birthday_month, m.persons[0].birthday_day, m.persons[0].birth_year)}
+                      <span className="text-ink-faint"> ({m.reason.toLowerCase()})</span>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            ),
+            confirmLabel: "Toch bewaren",
+          });
+          if (!ok) return;
+          setBusy(true);
+        }
+      }
       const body = { ...form, birth_year };
       if (person) await api.put(`/api/persons/${person.id}`, body);
       else await api.post("/api/persons", body);

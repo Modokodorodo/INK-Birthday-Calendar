@@ -4,7 +4,7 @@ import PersonForm from "../components/PersonForm";
 import { EmptyState, ErrorNote, Loading, PageHeader, Segmented } from "../components/ui";
 import { MONTHS, birthdayLabel, initials, parseDate, relativeDays } from "../lib/format";
 import { useApi, useDebounced } from "../lib/hooks";
-import type { Person } from "../lib/types";
+import type { Person, PersonMatch } from "../lib/types";
 import { qs } from "../lib/api";
 
 type Sort = "upcoming" | "name";
@@ -14,6 +14,7 @@ export default function PersonsPage() {
   const [sort, setSort] = useState<Sort>("upcoming");
   const q = useDebounced(query.trim());
   const { data, error, loading, reload } = useApi<Person[]>(`/api/persons${qs({ q, sort })}`);
+  const dupes = useApi<PersonMatch[]>("/api/persons/duplicates");
   const [editing, setEditing] = useState<Person | null>(null);
   const [open, setOpen] = useState(false);
 
@@ -73,6 +74,37 @@ export default function PersonsPage() {
           />
         </div>
       </div>
+
+      {!q && !!dupes.data?.length && (
+        <section className="mb-8 rounded-2xl border border-accent/30 bg-accent/[.04] p-4 md:p-5">
+          <h2 className="eyebrow mb-1 text-accent">Mogelijke dubbels</h2>
+          <p className="mb-3 text-[14px] text-ink-soft">
+            Deze personen lijken op elkaar. Open er een om ze aan te passen of te verwijderen.
+          </p>
+          <ul className="space-y-3">
+            {dupes.data.map((g) => (
+              <li key={g.persons.map((p) => p.id).join("-")}>
+                <p className="mb-1.5 text-[12px] text-ink-faint">{g.reason}</p>
+                <div className="flex flex-wrap gap-2">
+                  {g.persons.map((p) => (
+                    <button
+                      key={p.id}
+                      className="btn-secondary text-sm"
+                      onClick={() => {
+                        setEditing(p);
+                        setOpen(true);
+                      }}
+                    >
+                      {p.name}
+                      <span className="text-ink-faint">· {birthdayLabel(p.birthday_month, p.birthday_day, p.birth_year)}</span>
+                    </button>
+                  ))}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {loading && !data ? (
         <Loading />
@@ -150,7 +182,15 @@ export default function PersonsPage() {
         <IconPlus width={26} height={26} />
       </button>
 
-      <PersonForm open={open} person={editing} onClose={() => setOpen(false)} onSaved={reload} />
+      <PersonForm
+        open={open}
+        person={editing}
+        onClose={() => setOpen(false)}
+        onSaved={() => {
+          reload();
+          dupes.reload();
+        }}
+      />
     </>
   );
 }

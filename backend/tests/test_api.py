@@ -299,3 +299,21 @@ def test_remove_sample_data_keeps_own_data(client):
     assert not any(e["source"] == "sample" for e in client.get("/api/calendar/events").json())
     assert client.delete("/api/backup/sample-data").json()["removed"] == 0
     client.delete(f"/api/persons/{own.json()['id']}")
+
+
+def test_duplicate_and_similar_endpoints(client):
+    ids = []
+    for name in ("Opajan", "Opa Jan", "Ilse Delait"):
+        r = client.post("/api/persons", json={"name": name, "birthday_month": 12, "birthday_day": 24})
+        ids.append(r.json()["id"])
+    try:
+        groups = client.get("/api/persons/duplicates").json()
+        assert [sorted(p["name"] for p in g["persons"]) for g in groups] == [["Opa Jan", "Opajan"]]
+        r = client.get("/api/persons/similar", params={"name": "OPAJAN", "birthday_month": 1, "birthday_day": 1})
+        assert {m["persons"][0]["name"] for m in r.json()} == {"Opajan", "Opa Jan"}
+        r = client.get("/api/persons/similar",
+                       params={"name": "Ilse Delait", "birthday_month": 12, "birthday_day": 24, "exclude_id": ids[2]})
+        assert r.json() == []
+    finally:
+        for i in ids:
+            client.delete(f"/api/persons/{i}")
